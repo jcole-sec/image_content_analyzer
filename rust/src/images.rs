@@ -16,6 +16,8 @@ pub struct Filter {
     pub exclude: Vec<String>,
     /// No files with more bytes than this
     pub max_size: Option<u64>,
+    /// PDF files as well as images
+    pub pdf: bool,
 }
 
 impl Filter {
@@ -41,6 +43,12 @@ pub fn format(path: &Path) -> Option<ImageFormat> {
     image::guess_format(&start).ok().filter(ImageFormat::reading_enabled)
 }
 
+/// Whether the first bytes of the file are those of a PDF file
+pub fn is_pdf(path: &Path) -> bool {
+    let mut start = Vec::new();
+    File::open(path).is_ok_and(|file| file.take(8).read_to_end(&mut start).is_ok()) && crate::pdf::is_pdf(&start)
+}
+
 /// Returns the image files below the directory, in the order of their paths. The folder `without`, if it is
 /// below the directory, is left out, and so are the files that the filter does not allow.
 pub fn find(directory: &Path, without: Option<&Path>, filter: &Filter) -> Vec<PathBuf> {
@@ -57,7 +65,7 @@ pub fn find(directory: &Path, without: Option<&Path>, filter: &Filter) -> Vec<Pa
                 }
             } else if path.is_file()
                 && filter.allows(&path, || entry.metadata().ok().map(|data| data.len()))
-                && format(&path).is_some()
+                && (format(&path).is_some() || (filter.pdf && is_pdf(&path)))
             {
                 // Links to directories are not followed, so that a loop of them cannot keep this going
                 found.push(path);
@@ -126,5 +134,12 @@ mod tests {
         assert!(names(Filter { max_size: Some(size), ..Filter::default() }).contains(&"b.png".to_string()));
         assert!(!names(Filter { max_size: Some(size - 1), ..Filter::default() }).contains(&"b.png".to_string()));
         assert!(names(Filter { max_size: Some(0), ..Filter::default() }).is_empty());
+
+        // PDF files only if they are asked for, and also by what they hold
+        std::fs::write(root.join("paper"), "%PDF-1.7\n").unwrap();
+        std::fs::write(root.join("words.pdf"), "only text").unwrap();
+        assert_eq!(find(root, None, &all).len(), 3);
+        assert_eq!(names(Filter { pdf: true, ..Filter::default() }), ["a.txt", "b.png", "paper", "noextension"]);
+        assert!(is_pdf(&root.join("paper")) && !is_pdf(&root.join("words.pdf")) && !is_pdf(&root.join("missing")));
     }
 }
