@@ -1,6 +1,6 @@
 # The Rust build
 
-The source of `image_analyzer`, the program that the [main readme](../readme.md) describes. This page is for those who change it.
+The source of `ocrgrep`, the program that the [main readme](../readme.md) describes. This page is for those who change it.
 
 ## Parts
 
@@ -39,7 +39,7 @@ Two more tests read the images in `test_images` with each OCR engine. They are s
 
 ```
 cargo run -- --download-models --models models
-IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --test cli -- --ignored built_in
+OCRGREP_MODELS="$PWD/models" cargo test --test cli -- --ignored built_in
 cargo test --test cli -- --ignored tesseract
 ```
 

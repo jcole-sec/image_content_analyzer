@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # For each file: the text before the version, and the text after it
 FILES = {
     'rust/Cargo.toml': (r'^\[package\]\r?\n(?:(?!\[).*\n)*?version = "', '"'),
-    'rust/Cargo.lock': (r'^name = "image_analyzer"\r?\nversion = "', '"'),
+    'rust/Cargo.lock': (r'^name = "ocrgrep"\r?\nversion = "', '"'),
 }
 VERSION = r'[0-9]+\.[0-9]+\.[0-9]+'
 

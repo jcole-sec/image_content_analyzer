@@ -29,9 +29,9 @@ enum Ocr {
 
 #[derive(Parser)]
 #[command(
-    name = "image_analyzer",
+    name = "ocrgrep",
     version,
-    about = "image_analyzer queries the images within a given directory path for the presence of specified keywords.",
+    about = "ocrgrep queries the images within a given directory path for the presence of specified keywords.",
     after_help = "A line of the keyword file that starts with re: is a regular expression, for example\n\
                   re:\\bAKIA[0-9A-Z]{16}\\b\n\
                   Images are found by what they hold, not by their extension.\n\
@@ -103,7 +103,7 @@ struct Arguments {
 
     /// A folder with the models of the built-in OCR [default: "models" beside the program if it has
     /// them, then the models inside the program]
-    #[arg(long, value_name = "DIRECTORY", env = "IMAGE_ANALYZER_MODELS")]
+    #[arg(long, value_name = "DIRECTORY", env = "OCRGREP_MODELS")]
     models: Option<PathBuf>,
 
     /// Download the models of the built-in OCR, about 12 MB, into the models folder, and stop
@@ -352,38 +352,31 @@ mod tests {
 
     #[test]
     fn options_are_understood() {
-        let arguments = Arguments::try_parse_from(["image_analyzer"]).unwrap();
+        let arguments = Arguments::try_parse_from(["ocrgrep"]).unwrap();
         assert!(!arguments.text && arguments.ocr == Ocr::Auto && arguments.file == Path::new("keywords.txt"));
-        assert!(!arguments.word && Arguments::try_parse_from(["image_analyzer", "-w"]).unwrap().word);
-        assert!(Arguments::try_parse_from(["image_analyzer", "-t"]).unwrap().text);
-        assert!(Arguments::try_parse_from(["image_analyzer", "--text", "--no-text"]).is_ok_and(|a| !a.text));
-        assert!(Arguments::try_parse_from(["image_analyzer", "--no-text", "--text"]).is_ok_and(|a| a.text));
-        let arguments =
-            Arguments::try_parse_from(["image_analyzer", "--ocr", "built-in", "-d", "x", "-f", "y"]).unwrap();
+        assert!(!arguments.word && Arguments::try_parse_from(["ocrgrep", "-w"]).unwrap().word);
+        assert!(Arguments::try_parse_from(["ocrgrep", "-t"]).unwrap().text);
+        assert!(Arguments::try_parse_from(["ocrgrep", "--text", "--no-text"]).is_ok_and(|a| !a.text));
+        assert!(Arguments::try_parse_from(["ocrgrep", "--no-text", "--text"]).is_ok_and(|a| a.text));
+        let arguments = Arguments::try_parse_from(["ocrgrep", "--ocr", "built-in", "-d", "x", "-f", "y"]).unwrap();
         assert!(
             arguments.ocr == Ocr::BuiltIn
                 && arguments.directory == Some("x".into())
                 && arguments.file == Path::new("y")
         );
-        assert!(Arguments::try_parse_from(["image_analyzer", "--ocr", "other"]).is_err());
+        assert!(Arguments::try_parse_from(["ocrgrep", "--ocr", "other"]).is_err());
         assert!(arguments.format == report::Format::Text && arguments.jobs.is_none());
-        assert_eq!(Arguments::try_parse_from(["image_analyzer", "-j", "3"]).unwrap().jobs, Some(3));
-        assert!(Arguments::try_parse_from(["image_analyzer", "--jobs", "0"]).is_err());
-        assert!(Arguments::try_parse_from(["image_analyzer", "--format", "json"])
-            .is_ok_and(|a| a.format == report::Format::Json));
-        assert!(Arguments::try_parse_from(["image_analyzer", "--format", "xml"]).is_err());
+        assert_eq!(Arguments::try_parse_from(["ocrgrep", "-j", "3"]).unwrap().jobs, Some(3));
+        assert!(Arguments::try_parse_from(["ocrgrep", "--jobs", "0"]).is_err());
+        assert!(
+            Arguments::try_parse_from(["ocrgrep", "--format", "json"]).is_ok_and(|a| a.format == report::Format::Json)
+        );
+        assert!(Arguments::try_parse_from(["ocrgrep", "--format", "xml"]).is_err());
         <Arguments as clap::CommandFactory>::command().debug_assert();
 
-        let arguments = Arguments::try_parse_from([
-            "image_analyzer",
-            "--include",
-            "png,.JPG",
-            "--exclude",
-            "gif",
-            "--max-size",
-            "2mb",
-        ])
-        .unwrap();
+        let arguments =
+            Arguments::try_parse_from(["ocrgrep", "--include", "png,.JPG", "--exclude", "gif", "--max-size", "2mb"])
+                .unwrap();
         assert_eq!(
             (arguments.include, arguments.exclude),
             (vec!["png".to_string(), ".JPG".into()], vec!["gif".to_string()])

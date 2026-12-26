@@ -55,7 +55,7 @@ jobs:
         run: cargo run --locked -- --download-models --models models
 
       - name: Read the test images with the built-in OCR
-        run: IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --locked --test cli -- --ignored built_in
+        run: OCRGREP_MODELS="$PWD/models" cargo test --locked --test cli -- --ignored built_in
 
       # As the release packages are built. On one system, since it builds the program a second time
       - name: Test the program with the models inside it

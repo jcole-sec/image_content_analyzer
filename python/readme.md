@@ -1,6 +1,6 @@
 # The Python build
 
-`image_analyzer.py` is the script this tool started with. It queries the images within a directory path for the presence of specified keywords. The [main readme](../readme.md) says what the tool is for and describes the Rust program, which needs neither Python nor Tesseract.
+`ocrgrep.py` is the script this tool started with. It queries the images within a directory path for the presence of specified keywords. The [main readme](../readme.md) says what the tool is for and describes the Rust program, which needs neither Python nor Tesseract.
 
 ## Install
 
@@ -41,14 +41,14 @@ pip3 install -r python/requirements.txt
 Run it from the top folder of the repository, where `keywords.txt` and `test_images` are:
 
 ```
-python3 python/image_analyzer.py -d test_images
+python3 python/ocrgrep.py -d test_images
 ```
 
 help
 ```
-usage: image_analyzer.py [-h] [-d DIRECTORY] [-f FILE] [-t | --text | --no-text]
+usage: ocrgrep.py [-h] [-d DIRECTORY] [-f FILE] [-t | --text | --no-text]
 
-image_analyzer.py is a script which will query images within a given directory path for the presence of specified keywords.
+ocrgrep.py is a script which will query images within a given directory path for the presence of specified keywords.
 
 options:
   -h, --help            show this help message and exit

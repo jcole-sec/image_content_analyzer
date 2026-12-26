@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn analyzer() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_image_analyzer"));
-    command.env_remove("IMAGE_ANALYZER_MODELS");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ocrgrep"));
+    command.env_remove("OCRGREP_MODELS");
     command
 }
 
@@ -77,7 +77,7 @@ fn pair(keyword: &str, file: &str) -> (String, String) {
 #[test]
 fn shows_its_version_and_help() {
     let (code, printed, _) = run(analyzer().arg("--version"));
-    assert_eq!((code, printed.trim()), (0, concat!("image_analyzer ", env!("CARGO_PKG_VERSION"))));
+    assert_eq!((code, printed.trim()), (0, concat!("ocrgrep ", env!("CARGO_PKG_VERSION"))));
     let (code, printed, _) = run(analyzer().arg("--help"));
     assert_eq!(code, 0);
     for option in [
@@ -170,12 +170,11 @@ fn a_missing_engine_is_explained() {
     assert!(notes.contains("--download-models") && notes.contains("not found either"), "{notes}");
 }
 
-/// Needs the models: set IMAGE_ANALYZER_MODELS to their folder, and run with: cargo test -- --ignored built_in
+/// Needs the models: set OCRGREP_MODELS to their folder, and run with: cargo test -- --ignored built_in
 #[test]
 #[ignore = "needs the models of the built-in OCR"]
 fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
-    let models =
-        std::env::var_os("IMAGE_ANALYZER_MODELS").expect("set IMAGE_ANALYZER_MODELS to the folder of the models");
+    let models = std::env::var_os("OCRGREP_MODELS").expect("set OCRGREP_MODELS to the folder of the models");
     let root = repository();
     let mut command = analyzer();
     command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--text", "--models"]).arg(&models);
