@@ -39,7 +39,7 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 ## Future Improvements
 
 - [ ] Include support for alternative OCR formats, such as PDF
-- [ ] Better image differentiation (e.g., support for extension inclusions/exclusion lists, dictionary for magic response semantics,...)
+- [x] Better image differentiation: extension inclusion and exclusion lists with `--include` and `--exclude`, and a size limit with `--max-size`
 - [x] Copy identified matches to directory path for export: `--copy-to`
 - [x] Run on target endpoints without Tesseract: the Rust build has its own OCR. Its models are still separate files
 - [ ] Utilize NLP to improve OCR results
@@ -82,6 +82,10 @@ Options:
                                - csv:  One line for each match, after a line with the column names
   -t, --text                   Print the text of the images in which a keyword was found
       --no-text                Do not print that text (the default)
+      --include <EXTENSIONS>   Read only files with these extensions, separated by commas, for
+                               example png,jpg
+      --exclude <EXTENSIONS>   Do not read files with these extensions
+      --max-size <SIZE>        Do not read files that are larger than this, for example 500KB or 20MB
       --copy-to <DIRECTORY>    Copy the images in which a keyword was found into this folder
       --ocr <ENGINE>           How the text of an image is read [default: auto]
                                - auto:      The built-in OCR if its models are there, otherwise Tesseract
@@ -148,6 +152,7 @@ $ image_analyzer -d test_images
   ```
 
   In JSON, `errors` lists the images that could not be read, each with a `file` and a `reason`. With CSV, they are reported on the error output.
+- `--include`, `--exclude` and `--max-size` leave files out before anything of them is read, which saves time in large directories. Extensions are compared without regard to case, with or without their dot. What is left is still checked for being an image by what it holds. Note that `--include` also leaves out images with a misleading extension or none.
 - With `--copy-to`, each image in which a keyword was found is also copied into the given folder, for example to hand the findings on. A copy has the path that the image has below the scanned directory, so two images with the same name stay apart. The folder can be below the scanned directory: a later run does not read the copies.
 - The exit code is 0, or 1 if an image could not be read or copied or no OCR is available, or 2 for wrong options, a keyword file that cannot be used or a directory that does not exist.
 
