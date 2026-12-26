@@ -42,7 +42,7 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 - [x] Better image differentiation: extension inclusion and exclusion lists with `--include` and `--exclude`, and a size limit with `--max-size`
 - [x] Copy identified matches to directory path for export: `--copy-to`
 - [x] Run on target endpoints without Tesseract: the Rust build has its own OCR, and the programs of the release packages hold its models
-- [ ] Utilize NLP to improve OCR results
+- [ ] Utilize NLP to improve OCR results. For now, `--fuzzy` finds terms that the OCR misread by a few characters
 
 ## Install
 
@@ -84,6 +84,9 @@ Options:
   -f, --file <FILE>            The path to the keyword list file, with one term per line, or a
                                pattern after "re:" [default: keywords.txt]
   -w, --word                   Find a term only as a whole word, not inside a longer word
+      --fuzzy <NUMBER>         Also find a term with up to this many wrong, missing or extra
+                               characters, as the OCR may have misread it. A term can have one for
+                               every four of its characters [default: 0]
       --format <FORMAT>        How the matches are printed [default: text]
                                - text: For reading, in the form that the Python script prints
                                - json: One JSON document, printed when all images are read
@@ -135,7 +138,8 @@ $ image_analyzer -d test_images
 
 - Keywords are compared without regard to case. Empty lines in the keyword file are left out.
 - With `--word`, a term is found only as a whole word: `pass` is then not found in `password`.
-- A line that starts with `re:` is a [regular expression](https://docs.rs/regex/latest/regex/#syntax), for what a fixed term cannot describe. It is also compared without regard to case, and `^` and `$` stand for the start and end of a line. A match shows the line as it was written. `--word` does not change patterns; use `\b` in them.
+- With `--fuzzy`, a term is also found if the text has it with a few wrong, missing or extra characters, which is what an OCR does to some words: with `--fuzzy 1`, `password` is found in `passw0rd` and in `pasword`. A term can have one such character for every four of its own, so terms of up to three characters are only found as they are. A match then has one more line, `written:`, with what the text has in the place of the term, and JSON and CSV have a `written` value, which is empty where the term was found as it is. Expect more false matches the higher the number: `spider` is one character from `slider`.
+- A line that starts with `re:` is a [regular expression](https://docs.rs/regex/latest/regex/#syntax), for what a fixed term cannot describe. It is also compared without regard to case, and `^` and `$` stand for the start and end of a line. A match shows the line as it was written. `--word` and `--fuzzy` do not change patterns; use `\b` in them.
 
   ```
   secret

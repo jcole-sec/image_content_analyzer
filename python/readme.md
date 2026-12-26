@@ -67,7 +67,7 @@ For support, contact https://github.com/jcole-sec.
 
 ## How it differs from the Rust program
 
-- It has no whole-word search and no patterns: a line of the keyword file that starts with `re:` is a term like any other.
+- It has no whole-word search, no search for misread terms and no patterns: a line of the keyword file that starts with `re:` is a term like any other.
 
 - It always needs Tesseract and libmagic.
 - A file is taken for an image if libmagic's description of it contains the word "image", and a few extensions are left out. The Rust program reads the first bytes of each file itself.

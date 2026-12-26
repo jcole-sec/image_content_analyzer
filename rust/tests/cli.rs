@@ -49,6 +49,7 @@ fn shows_its_version_and_help() {
         "--directory",
         "--file",
         "--word",
+        "--fuzzy",
         "--format",
         "--include",
         "--exclude",
@@ -95,6 +96,9 @@ fn wrong_input_is_reported() {
         run(analyzer().arg("-f").arg(&keywords).arg("-d").arg(root).arg("--copy-to").arg(root.join(".")));
     assert_eq!(code, 2, "{notes}");
     assert!(notes.contains("cannot be the directory that is scanned"), "{notes}");
+
+    let (code, _, notes) = run(analyzer().args(["--fuzzy", "6"]));
+    assert_eq!(code, 2, "{notes}");
 
     let (code, _, notes) = run(analyzer().args(["--max-size", "5 TB"]));
     assert_eq!(code, 2, "{notes}");
@@ -178,6 +182,30 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     let (_, many, _) = run(base().args(["--jobs", "16"]));
     assert_eq!(matches(&one).len(), 6);
     assert_eq!(one, many);
+
+    // Terms that are written a little differently
+    let misread = tempfile::tempdir().unwrap();
+    let keywords = misread.path().join("keywords.txt");
+    std::fs::write(&keywords, "usernarne\nspider\n").unwrap();
+    let (code, printed, notes) = run(base().arg("-f").arg(&keywords));
+    assert_eq!(code, 0, "{notes}");
+    assert_eq!(matches(&printed), [pair("spider", "IMG_8441.jpg")]);
+    let (code, printed, notes) = run(base().arg("-f").arg(&keywords).args(["--fuzzy", "2"]));
+    assert_eq!(code, 0, "{notes}");
+    let found = matches(&printed);
+    assert!(found.contains(&pair("usernarne", "image-8.png")) && found.contains(&pair("spider", "IMG_8441.jpg")));
+    assert!(
+        printed.contains(
+            " file: test_images/image-8.png\n written: username\n\n"
+                .replace('/', std::path::MAIN_SEPARATOR_STR)
+                .as_str()
+        ),
+        "{printed}"
+    );
+    let (_, printed, _) = run(base().arg("-f").arg(&keywords).args(["--fuzzy", "2", "--format", "csv"]));
+    assert_eq!(printed.lines().next(), Some("file,keyword,written"));
+    assert!(printed.lines().any(|line| line.ends_with("image-8.png,usernarne,username")), "{printed}");
+    assert!(printed.lines().any(|line| line.ends_with("IMG_8441.jpg,spider,")), "{printed}");
 
     // Only some of the files
     for (options, images) in [

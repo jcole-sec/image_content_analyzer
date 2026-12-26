@@ -4,6 +4,8 @@ use std::path::Path;
 
 use clap::ValueEnum;
 
+use crate::keywords::Found;
+
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 pub enum Format {
     /// For reading, in the form that the Python script prints
@@ -14,15 +16,14 @@ pub enum Format {
     Csv,
 }
 
-struct Match {
-    file: String,
-    keyword: String,
-    text: Option<String>,
-}
+/// What is known of a match, as names and values in the order in which they are printed
+type Match = Vec<(&'static str, String)>;
 
 pub struct Report {
     format: Format,
     with_text: bool,
+    /// Whether terms are also found with mistakes, and so what the text has in their place is printed
+    with_written: bool,
     // Kept only for JSON, which is one document
     matches: Vec<Match>,
     failures: Vec<(String, String)>,
@@ -60,35 +61,45 @@ fn csv_line(fields: &[&str]) -> String {
 }
 
 impl Report {
-    pub fn new(format: Format, with_text: bool) -> Report {
-        Report { format, with_text, matches: Vec::new(), failures: Vec::new() }
+    pub fn new(format: Format, with_text: bool, with_written: bool) -> Report {
+        Report { format, with_text, with_written, matches: Vec::new(), failures: Vec::new() }
     }
 
     /// What is printed before the first match
     pub fn start(&self) {
         if self.format == Format::Csv {
-            println!("{}", if self.with_text { "file,keyword,text" } else { "file,keyword" });
+            let mut names = vec!["file", "keyword"];
+            names.extend(self.with_written.then_some("written"));
+            names.extend(self.with_text.then_some("text"));
+            println!("{}", csv_line(&names));
         }
     }
 
     /// A keyword that was found in the text of an image
-    pub fn found(&mut self, file: &Path, keyword: &str, text: &str) {
+    pub fn found(&mut self, file: &Path, keyword: &Found, text: &str) {
         let file = file.display().to_string();
         let text = text.trim();
-        match self.format {
-            Format::Text => {
-                println!("[+] Match found:\n keyword: {keyword}\n file: {file}\n");
-                if self.with_text {
-                    println!("********** START TEXT **********\n\n{text}\n\n********** END TEXT **********\n\n");
-                }
+        let written = keyword.written.as_deref().unwrap_or_default();
+        if self.format == Format::Text {
+            // In the form of the Python script, with one more line for a term that is written differently
+            let written = if written.is_empty() { String::new() } else { format!(" written: {written}\n") };
+            println!("[+] Match found:\n keyword: {}\n file: {file}\n{written}", keyword.keyword);
+            if self.with_text {
+                println!("********** START TEXT **********\n\n{text}\n\n********** END TEXT **********\n\n");
             }
-            Format::Csv if self.with_text => println!("{}", csv_line(&[&file, keyword, text])),
-            Format::Csv => println!("{}", csv_line(&[&file, keyword])),
-            Format::Json => self.matches.push(Match {
-                file,
-                keyword: keyword.to_string(),
-                text: self.with_text.then(|| text.to_string()),
-            }),
+            return;
+        }
+        let mut found: Match = vec![("file", file), ("keyword", keyword.keyword.to_string())];
+        if self.with_written {
+            found.push(("written", written.to_string()));
+        }
+        if self.with_text {
+            found.push(("text", text.to_string()));
+        }
+        if self.format == Format::Csv {
+            println!("{}", csv_line(&found.iter().map(|(_, value)| value.as_str()).collect::<Vec<_>>()));
+        } else {
+            self.matches.push(found);
         }
     }
 
@@ -119,13 +130,8 @@ impl Report {
             }
         };
         let matches = self.matches.iter().map(|found| {
-            let text = found.text.as_ref().map(|text| format!(", \"text\": {}", json_string(text)));
-            format!(
-                "{{\"file\": {}, \"keyword\": {}{}}}",
-                json_string(&found.file),
-                json_string(&found.keyword),
-                text.unwrap_or_default()
-            )
+            let values = found.iter().map(|(name, value)| format!("\"{name}\": {}", json_string(value)));
+            format!("{{{}}}", values.collect::<Vec<_>>().join(", "))
         });
         let failures = self
             .failures
@@ -154,10 +160,11 @@ mod tests {
 
     #[test]
     fn json_is_one_document() {
-        let mut report = Report::new(Format::Json, true);
+        let exact = |keyword: &'static str| Found { keyword, written: None };
+        let mut report = Report::new(Format::Json, true, false);
         assert_eq!(report.json(0), "{\n  \"images\": 0,\n  \"matches\": [],\n  \"errors\": []\n}");
-        report.found(Path::new("a\\b \"c\".png"), "re:\\d+", " one\ttwo\r\nthree\u{1} \u{e9} ");
-        report.found(Path::new("d.png"), "secret", "");
+        report.found(Path::new("a\\b \"c\".png"), &exact("re:\\d+"), " one\ttwo\r\nthree\u{1} \u{e9} ");
+        report.found(Path::new("d.png"), &exact("secret"), "");
         report.failed(Path::new("e.png"), "not an image");
         assert_eq!(
             report.json(3),
@@ -169,8 +176,16 @@ mod tests {
                 "  \"errors\": [\n    {\"file\": \"e.png\", \"reason\": \"not an image\"}\n  ]\n}"
             )
         );
-        let mut report = Report::new(Format::Json, false);
-        report.found(Path::new("d.png"), "secret", "text");
+        let mut report = Report::new(Format::Json, false, false);
+        report.found(Path::new("d.png"), &exact("secret"), "text");
         assert!(report.json(1).contains("{\"file\": \"d.png\", \"keyword\": \"secret\"}"));
+
+        // With what the text has in the place of a term
+        let mut report = Report::new(Format::Json, false, true);
+        report.found(Path::new("d.png"), &exact("secret"), "text");
+        report.found(Path::new("d.png"), &Found { keyword: "password", written: Some("passw0rd".into()) }, "text");
+        let printed = report.json(1);
+        assert!(printed.contains("{\"file\": \"d.png\", \"keyword\": \"secret\", \"written\": \"\"}"), "{printed}");
+        assert!(printed.contains("\"keyword\": \"password\", \"written\": \"passw0rd\"}"), "{printed}");
     }
 }
