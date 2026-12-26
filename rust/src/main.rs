@@ -3,6 +3,7 @@
 mod images;
 mod keywords;
 mod ocr;
+mod report;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -49,6 +50,10 @@ struct Arguments {
     /// Do not print that text (the default)
     #[arg(long, overrides_with = "text")]
     no_text: bool,
+
+    /// How the matches are printed
+    #[arg(long, value_enum, value_name = "FORMAT", default_value = "text")]
+    format: report::Format,
 
     /// How the text of an image is read
     #[arg(long, value_enum, value_name = "ENGINE", default_value = "auto")]
@@ -134,12 +139,14 @@ fn run() -> u8 {
 
     let found = images::find(&directory);
     eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
+    let mut report = report::Report::new(arguments.format, arguments.text);
+    report.start();
     let (mut with_match, mut failed) = (0, 0);
     for path in &found {
         let text = match images::open(path).and_then(|image| engine.text(&image)) {
             Ok(text) => text,
             Err(reason) => {
-                println!("[*] OCR Error on file: {} ({reason})", path.display());
+                report.failed(path, &reason);
                 failed += 1;
                 continue;
             }
@@ -147,12 +154,10 @@ fn run() -> u8 {
         let matches = keywords::found(&keywords, &text, arguments.word);
         with_match += usize::from(!matches.is_empty());
         for keyword in matches {
-            println!("[+] Match found:\n keyword: {keyword}\n file: {}\n", path.display());
-            if arguments.text {
-                println!("********** START TEXT **********\n\n{}\n\n********** END TEXT **********\n\n", text.trim());
-            }
+            report.found(path, keyword, &text);
         }
     }
+    report.finish(found.len());
     eprintln!("[*] Keywords found in {with_match} of {} images.", found.len());
     if failed > 0 {
         error(&format!("{failed} images could not be read."));
@@ -185,6 +190,10 @@ mod tests {
                 && arguments.file == Path::new("y")
         );
         assert!(Arguments::try_parse_from(["image_analyzer", "--ocr", "other"]).is_err());
+        assert!(arguments.format == report::Format::Text);
+        assert!(Arguments::try_parse_from(["image_analyzer", "--format", "json"])
+            .is_ok_and(|a| a.format == report::Format::Json));
+        assert!(Arguments::try_parse_from(["image_analyzer", "--format", "xml"]).is_err());
         <Arguments as clap::CommandFactory>::command().debug_assert();
     }
 }

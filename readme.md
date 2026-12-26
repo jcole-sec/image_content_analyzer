@@ -46,7 +46,13 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 
 ## Install
 
-Needs [Rust](https://rustup.rs/) 1.94 or later.
+Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. Then get the models of the built-in OCR:
+
+```
+image_analyzer --download-models
+```
+
+Or build the program yourself, which needs [Rust](https://rustup.rs/) 1.94 or later:
 
 ```
 cd rust
@@ -54,7 +60,7 @@ cargo build --release
 target/release/image_analyzer --download-models
 ```
 
-The program file is `target/release/image_analyzer` (`image_analyzer.exe` on Windows). The last line downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
+The program file is then `target/release/image_analyzer` (`image_analyzer.exe` on Windows). `--download-models` downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
 
 Without the models, the program uses Tesseract if it is installed.
 
@@ -70,6 +76,10 @@ Options:
   -f, --file <FILE>            The path to the keyword list file, with one term per line, or a
                                pattern after "re:" [default: keywords.txt]
   -w, --word                   Find a term only as a whole word, not inside a longer word
+      --format <FORMAT>        How the matches are printed [default: text]
+                               - text: For reading, in the form that the Python script prints
+                               - json: One JSON document, printed when all images are read
+                               - csv:  One line for each match, after a line with the column names
   -t, --text                   Print the text of the images in which a keyword was found
       --no-text                Do not print that text (the default)
       --ocr <ENGINE>           How the text of an image is read [default: auto]
@@ -118,6 +128,25 @@ $ image_analyzer -d test_images
   ```
 - With `--text`, the whole text of an image follows each of its matches.
 - The lines that start with `[*]` at the beginning and the end go to the error output, so the matches can be saved to a file on their own.
+- With `--format json` or `--format csv`, the matches are printed for other programs. Both hold the text of the image as well if `--text` is given.
+
+  ```
+  $ image_analyzer -d test_images --format csv
+  file,keyword
+  test_images/IMG_8441.jpg,spider
+  ...
+  $ image_analyzer -d test_images --format json
+  {
+    "images": 5,
+    "matches": [
+      {"file": "test_images/IMG_8441.jpg", "keyword": "spider"},
+      ...
+    ],
+    "errors": []
+  }
+  ```
+
+  In JSON, `errors` lists the images that could not be read, each with a `file` and a `reason`. With CSV, they are reported on the error output.
 - The exit code is 0, or 1 if an image could not be read or no OCR is available, or 2 for wrong options, a keyword file that cannot be used or a directory that does not exist.
 
 ### The two OCR engines
