@@ -2,7 +2,7 @@
 
 ## What?
 
-image_analyzer.py is a script that will query images within a given directory path for the presence of specified keywords. It requires Tesseract binary installation for OCR functionality.
+`image_analyzer.py` is a script that will query images within a given directory path for the presence of specified keywords. It requires Tesseract binary installation for OCR functionality.
 
 ## Why?
 
@@ -32,62 +32,9 @@ This script leverages file magic bytes to identify images and OCR functionality 
 - [ ] Compile script with tesseract components bundled to run on target endpoints for remote analysis
 - [ ] Utilize NLP to improve OCR results
 
-## Install
+## Install and usage
 
-### Windows Prerequisites
-
-#### Install Tesseract
-- download and run latest installer from https://digi.bib.uni-mannheim.de/tesseract/
-
-#### Install Python Libraries
-```
-pip3 install -r requirements.txt
-```
-
-Library resources:
-- `python-magic`: libmagic file identification library (ref: https://github.com/ahupp/python-magic)
-- `pytesseract` : Python wrapper for Tesseract OCR utility (ref: https://github.com/madmaze/pytesseract)
-
----
-
-### Linux Prerequisites 
-- *tested on Ubuntu 20.04 with Python 3.11 upgrade*
-
-#### Install Tesseract
-
-```
-sudo apt install tesseract-ocr
-sudo apt install libtesseract-dev
-```
-- documentation available at https://tesseract-ocr.github.io/tessdoc/Installation.html
-
-#### Install Python Libraries
-```
-pip3 install -r requirements.txt
-```
-
-## Usage
-
-help
-```
-usage: image_analyzer.py [-h] [-d DIRECTORY] [-f FILE] [-t | --text | --no-text]
-
-image_analyzer.py is a script which will query images within a given directory path for the presence of specified keywords.
-
-options:
-  -h, --help            show this help message and exit
-  -d DIRECTORY, --directory DIRECTORY
-                        The directory path to scan.
-                        Default value: [current directory]
-  -f FILE, --file FILE  The path to the keyword list file.
-                        The keyword list file should contain one term per line.
-                        Default value: [./keywords.txt]
-  -t, --text, --no-text
-                        Print text associated with OCR keyword matches.
-                        Default value: False (--no-text)
-
-For support, contact https://github.com/jcole-sec.
-```
+The script is in the [python](python/readme.md) folder, whose readme says how to install and run it.
 
 ## Demonstration
 
