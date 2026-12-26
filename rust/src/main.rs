@@ -47,6 +47,11 @@ struct Arguments {
     #[arg(short, long)]
     word: bool,
 
+    /// Also find a term with up to this many wrong, missing or extra characters, as the OCR may
+    /// have misread it. A term can have one for every four of its characters
+    #[arg(long, value_name = "NUMBER", default_value_t = 0, value_parser = clap::value_parser!(u8).range(..=5))]
+    fuzzy: u8,
+
     /// Print the text of the images in which a keyword was found
     #[arg(short, long, overrides_with = "no_text")]
     text: bool,
@@ -247,7 +252,7 @@ fn run() -> u8 {
     };
     let found = images::find(&directory, arguments.copy_to.as_deref(), &filter);
     eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
-    let mut report = report::Report::new(arguments.format, arguments.text);
+    let mut report = report::Report::new(arguments.format, arguments.text, arguments.fuzzy > 0);
     report.start();
     let (mut with_match, mut failed, mut copied, mut not_copied) = (0, 0, 0, 0);
     let jobs = match (arguments.jobs, &engine) {
@@ -265,7 +270,8 @@ fn run() -> u8 {
                 return;
             }
         };
-        let matches = keywords::found(&keywords, &text, arguments.word);
+        let search = keywords::Search { whole_words: arguments.word, mistakes: arguments.fuzzy.into() };
+        let matches = keywords::found(&keywords, &text, search);
         with_match += usize::from(!matches.is_empty());
         if let (Some(folder), false) = (&arguments.copy_to, matches.is_empty()) {
             match copy(path, &directory, folder) {
@@ -277,7 +283,7 @@ fn run() -> u8 {
             }
         }
         for keyword in matches {
-            report.found(path, keyword, &text);
+            report.found(path, &keyword, &text);
         }
     });
     report.finish(found.len());
