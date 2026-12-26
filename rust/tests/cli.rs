@@ -49,6 +49,7 @@ fn shows_its_version_and_help() {
         "--directory",
         "--file",
         "--word",
+        "--format",
         "--text",
         "--no-text",
         "--ocr",
@@ -138,6 +139,25 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     );
     assert_eq!(printed.matches("********** START TEXT **********").count(), 6);
     assert!(notes.contains("5 images found") && notes.contains("Keywords found in 4 of 5 images"), "{notes}");
+
+    // For other programs
+    let base = || {
+        let mut command = analyzer();
+        command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--models"]).arg(&models);
+        command
+    };
+    let (code, printed, notes) = run(base().args(["--format", "csv"]));
+    assert_eq!(code, 0, "{notes}");
+    let lines: Vec<&str> = printed.lines().collect();
+    assert_eq!(lines.len(), 7, "{printed}");
+    assert_eq!(lines[0], "file,keyword");
+    assert!(lines[1].ends_with("IMG_8441.jpg,spider") && lines[6].ends_with("image-8.png,password"), "{printed}");
+    let (code, printed, notes) = run(base().args(["--format", "json", "--text"]));
+    assert_eq!(code, 0, "{notes}");
+    assert!(printed.starts_with("{\n  \"images\": 5,\n  \"matches\": [\n    {\"file\": \"test_images"), "{printed}");
+    assert_eq!(printed.matches("\"keyword\": ").count(), 6, "{printed}");
+    assert_eq!(printed.matches(", \"text\": \"").count(), 6, "{printed}");
+    assert!(printed.trim_end().ends_with("\"errors\": []\n}"), "{printed}");
 
     // Whole words and patterns
     let directory = tempfile::tempdir().unwrap();
