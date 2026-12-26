@@ -2,11 +2,13 @@
 
 ## What?
 
-`image_analyzer.py` is a script that will query images within a given directory path for the presence of specified keywords. It requires Tesseract binary installation for OCR functionality.
+image_analyzer is a program that will query images within a given directory path for the presence of specified keywords.
+
+It is written in Rust and reads the text of the images itself, so no other program has to be installed. If [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed, it can use that too. The earlier [Python build](python/readme.md), `image_analyzer.py`, stays in this repository.
 
 ## Why?
 
-Image files do not contain queryable text and require manual analysis to review. Additionally, image files produced by various sources can have misleading or missing extensions. 
+Image files do not contain queryable text and require manual analysis to review. Additionally, image files produced by various sources can have misleading or missing extensions.
 
 Discovery Use Cases
 - [Offensive] Post-exploitation for sensitive content
@@ -15,26 +17,112 @@ Discovery Use Cases
 
 ## How?
 
-This script leverages file magic bytes to identify images and OCR functionality to convert those images to text.
+The program leverages file magic bytes to identify images and OCR functionality to convert those images to text.
 
-![Design](resources/mod1_design.png)
+```mermaid
+flowchart LR
+    A[Directory] -->|search recursively| B[Files]
+    B -->|first bytes<br>are those of an image| C[Images]
+    C -->|OCR: built in,<br>or Tesseract| D[Text of<br>each image]
+    K[Keyword file] --> E
+    D --> E[Search for<br>the keywords]
+    E --> F[Matches:<br>keyword and file]
+```
 
 1. Scan directory path to identify files.
-2. Identify file type based on extension and/or magic byte; Append to list if file is an image.
+2. Identify file type based on magic bytes, whatever the extension is; append to list if file is an image. PNG, JPEG, GIF, BMP, TIFF and WebP images are read.
 3. Perform OCR on files in the image list to produce companion text.
-4. Query companion text for matches against a provided wordlist. Wordlist can contain keywords of interest based on use case (e.g. authentication token identifiers, regulated data markers, ...) 
+4. Query companion text for matches against a provided wordlist. Wordlist can contain keywords of interest based on use case (e.g. authentication token identifiers, regulated data markers, ...)
+
+The images and their text stay on your computer. Nothing is sent anywhere.
 
 ## Future Improvements
 
 - [ ] Include support for alternative OCR formats, such as PDF
 - [ ] Better image differentiation (e.g., support for extension inclusions/exclusion lists, dictionary for magic response semantics,...)
 - [ ] Copy identified matches to directory path for export
-- [ ] Compile script with tesseract components bundled to run on target endpoints for remote analysis
+- [x] Run on target endpoints without Tesseract: the Rust build has its own OCR. Its models are still separate files
 - [ ] Utilize NLP to improve OCR results
 
-## Install and usage
+## Install
 
-The script is in the [python](python/readme.md) folder, whose readme says how to install and run it.
+Needs [Rust](https://rustup.rs/) 1.94 or later.
+
+```
+cd rust
+cargo build --release
+target/release/image_analyzer --download-models
+```
+
+The program file is `target/release/image_analyzer` (`image_analyzer.exe` on Windows). The last line downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
+
+Without the models, the program uses Tesseract if it is installed.
+
+## Usage
+
+```
+image_analyzer queries the images within a given directory path for the presence of specified keywords.
+
+Usage: image_analyzer [OPTIONS]
+
+Options:
+  -d, --directory <DIRECTORY>  The directory path to scan [default: current directory]
+  -f, --file <FILE>            The path to the keyword list file, with one term per line
+                               [default: keywords.txt]
+  -t, --text                   Print the text of the images in which a keyword was found
+      --no-text                Do not print that text (the default)
+      --ocr <ENGINE>           How the text of an image is read [default: auto]
+                               - auto:      The built-in OCR if its models are there, otherwise Tesseract
+                               - built-in:  The OCR that is part of this program
+                               - tesseract: The Tesseract program, which has to be installed
+      --models <DIRECTORY>     The folder with the models of the built-in OCR
+                               [default: "models" beside the program] [env: IMAGE_ANALYZER_MODELS]
+      --download-models        Download the models of the built-in OCR, about 12 MB, into the models
+                               folder, and stop
+      --tesseract <PROGRAM>    The Tesseract program, if it is not found by itself
+  -h, --help                   Print help
+  -V, --version                Print version
+
+Images are found by what they hold, not by their extension.
+The built-in OCR reads the Latin alphabet. For other writing, use --ocr tesseract.
+```
+
+For example, with the images and the keyword file of this repository:
+
+```
+$ image_analyzer -d test_images
+[*] 5 images found. Their text is read with the built-in OCR.
+[+] Match found:
+ keyword: spider
+ file: test_images/IMG_8441.jpg
+
+[+] Match found:
+ keyword: username
+ file: test_images/Screenshot 2023-03-04 150657.png
+...
+[*] Keywords found in 4 of 5 images.
+```
+
+- Keywords are compared without regard to case. Empty lines in the keyword file are left out.
+- With `--text`, the whole text of an image follows each of its matches.
+- The lines that start with `[*]` at the beginning and the end go to the error output, so the matches can be saved to a file on their own.
+- The exit code is 0, or 1 if an image could not be read or no OCR is available, or 2 for wrong options, a keyword file that cannot be used or a directory that does not exist.
+
+### The two OCR engines
+
+| | Built in | Tesseract |
+|---|---|---|
+| Needs | two model files, see Install | the Tesseract program |
+| Reads | the Latin alphabet | what its language files cover |
+| Chosen with | `--ocr built-in`, or by itself if the models are there | `--ocr tesseract`, or by itself if they are not |
+
+On the five test images, the built-in OCR finds the four matches that Tesseract 5 finds through the Python build, and two more. One second or less is needed for each image.
+
+Tesseract is looked for on the `PATH`, and on Windows also in `C:\Program Files\Tesseract-OCR`. If it is somewhere else, name it with `--tesseract`.
+
+## Python build
+
+`image_analyzer.py`, in the [python](python/readme.md) folder, is the script this tool started with. It needs Python, Tesseract and libmagic. Its readme says how to install and run it, and how it differs.
 
 ## Demonstration
 

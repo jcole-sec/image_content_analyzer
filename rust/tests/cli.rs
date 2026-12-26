@@ -1,0 +1,148 @@
+//! Runs the program as a user would.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn analyzer() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_image_analyzer"));
+    command.env_remove("IMAGE_ANALYZER_MODELS");
+    command
+}
+
+/// Returns the exit code, what was printed, and the notes beside it
+fn run(command: &mut Command) -> (i32, String, String) {
+    let output = command.output().unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    (output.status.code().unwrap(), text(&output.stdout), text(&output.stderr))
+}
+
+/// The top folder of the repository, with the test images and the keyword file
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
+
+/// Returns the keyword and file name of each match that was printed
+fn matches(printed: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut lines = printed.lines();
+    while let Some(line) = lines.next() {
+        if line == "[+] Match found:" {
+            let keyword = lines.next().unwrap().strip_prefix(" keyword: ").unwrap().to_string();
+            let file = lines.next().unwrap().strip_prefix(" file: ").unwrap();
+            found.push((keyword, Path::new(file).file_name().unwrap().to_string_lossy().into_owned()));
+        }
+    }
+    found
+}
+
+fn pair(keyword: &str, file: &str) -> (String, String) {
+    (keyword.to_string(), file.to_string())
+}
+
+#[test]
+fn shows_its_version_and_help() {
+    let (code, printed, _) = run(analyzer().arg("--version"));
+    assert_eq!((code, printed.trim()), (0, concat!("image_analyzer ", env!("CARGO_PKG_VERSION"))));
+    let (code, printed, _) = run(analyzer().arg("--help"));
+    assert_eq!(code, 0);
+    for option in
+        ["--directory", "--file", "--text", "--no-text", "--ocr", "--models", "--download-models", "--tesseract"]
+    {
+        assert!(printed.contains(option), "{option}");
+    }
+}
+
+#[test]
+fn wrong_input_is_reported() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let keywords = root.join("keywords.txt");
+
+    let (code, _, notes) = run(analyzer().arg("-f").arg(root.join("missing.txt")));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("The keyword file could not be read"), "{notes}");
+
+    std::fs::write(&keywords, "\n  \n").unwrap();
+    let (code, _, notes) = run(analyzer().arg("-f").arg(&keywords));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("has no keywords"), "{notes}");
+
+    std::fs::write(&keywords, "secret\n").unwrap();
+    let (code, _, notes) = run(analyzer().arg("-f").arg(&keywords).arg("-d").arg(root.join("missing")));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("Not a directory"), "{notes}");
+
+    let (code, _, notes) = run(analyzer().args(["--ocr", "no-such-engine"]));
+    assert_eq!(code, 2, "{notes}");
+}
+
+#[test]
+fn a_missing_engine_is_explained() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let keywords = root.join("keywords.txt");
+    std::fs::write(&keywords, "secret\n").unwrap();
+    let base = || {
+        let mut command = analyzer();
+        command.arg("-f").arg(&keywords).arg("-d").arg(root).arg("--models").arg(root.join("models"));
+        command
+    };
+
+    let (code, _, notes) = run(base().args(["--ocr", "built-in"]));
+    assert_eq!(code, 1, "{notes}");
+    assert!(notes.contains("--download-models"), "{notes}");
+
+    let (code, _, notes) = run(base().args(["--ocr", "tesseract", "--tesseract", "no-such-program-for-this-test"]));
+    assert_eq!(code, 1, "{notes}");
+    assert!(notes.contains("Tesseract program was not found"), "{notes}");
+
+    let (code, _, notes) = run(base().args(["--tesseract", "no-such-program-for-this-test"]));
+    assert_eq!(code, 1, "{notes}");
+    assert!(notes.contains("--download-models") && notes.contains("not found either"), "{notes}");
+}
+
+/// Needs the models: set IMAGE_ANALYZER_MODELS to their folder, and run with: cargo test -- --ignored built_in
+#[test]
+#[ignore = "needs the models of the built-in OCR"]
+fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
+    let models =
+        std::env::var_os("IMAGE_ANALYZER_MODELS").expect("set IMAGE_ANALYZER_MODELS to the folder of the models");
+    let root = repository();
+    let mut command = analyzer();
+    command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--text", "--models"]).arg(models);
+    let (code, printed, notes) = run(&mut command);
+    assert_eq!(code, 0, "{notes}");
+    assert_eq!(
+        matches(&printed),
+        [
+            pair("spider", "IMG_8441.jpg"),
+            pair("username", "Screenshot 2023-03-04 150657.png"),
+            pair("password", "credentialsfileview.png"),
+            pair("credential", "credentialsfileview.png"),
+            pair("username", "image-8.png"),
+            pair("password", "image-8.png"),
+        ]
+    );
+    assert_eq!(printed.matches("********** START TEXT **********").count(), 6);
+    assert!(notes.contains("5 images found") && notes.contains("Keywords found in 4 of 5 images"), "{notes}");
+}
+
+/// Needs the Tesseract program. Run with: cargo test -- --ignored tesseract
+#[test]
+#[ignore = "needs the Tesseract program"]
+fn tesseract_finds_the_keywords_in_the_test_images() {
+    let root = repository();
+    let (code, printed, notes) = run(analyzer().current_dir(&root).args(["-d", "test_images", "--ocr", "tesseract"]));
+    assert_eq!(code, 0, "{notes}");
+    let found = matches(&printed);
+    // What every version of Tesseract that was tried reads. Some versions read more.
+    for expected in [
+        pair("spider", "IMG_8441.jpg"),
+        pair("username", "Screenshot 2023-03-04 150657.png"),
+        pair("username", "image-8.png"),
+        pair("password", "image-8.png"),
+    ] {
+        assert!(found.contains(&expected), "{expected:?} is missing from {found:?}");
+    }
+    assert!(notes.contains("read with Tesseract"), "{notes}");
+}
