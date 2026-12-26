@@ -4,7 +4,7 @@ version = "0.3.0"
 edition = "2021"
 rust-version = "1.94"
 description = "Find the images in a directory whose text contains given keywords"
-repository = "https://github.com/jcole-sec/image_content_analyzer"
+repository = "https://github.com/jcole-sec/ocrgrep"
 publish = false
 
 [features]
