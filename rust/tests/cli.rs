@@ -51,6 +51,7 @@ fn shows_its_version_and_help() {
         "--word",
         "--fuzzy",
         "--format",
+        "--details",
         "--include",
         "--exclude",
         "--max-size",
@@ -206,6 +207,22 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     assert_eq!(printed.lines().next(), Some("file,keyword,written"));
     assert!(printed.lines().any(|line| line.ends_with("image-8.png,usernarne,username")), "{printed}");
     assert!(printed.lines().any(|line| line.ends_with("IMG_8441.jpg,spider,")), "{printed}");
+
+    // What identifies the images
+    let (code, printed, notes) = run(base().arg("--details"));
+    assert_eq!(code, 0, "{notes}");
+    assert_eq!(matches(&printed).len(), 6);
+    assert_eq!(printed.matches("\n size: 405713\n modified: 20").count(), 1, "{printed}");
+    assert_eq!(printed.matches("\n sha256: ").count(), 6, "{printed}");
+    let (_, printed, _) = run(base().args(["--details", "--format", "csv"]));
+    assert_eq!(printed.lines().next(), Some("file,keyword,sha256,size,modified,taken,camera,place"));
+    let spider = printed.lines().nth(1).unwrap();
+    assert!(
+        spider
+            .contains("IMG_8441.jpg,spider,965c8725b0e555abc428bf102cf521759547334dd4f44f5077fb4df95bae3a27,405713,20"),
+        "{spider}"
+    );
+    assert!(spider.ends_with("Z,,,"), "{spider}");
 
     // Only some of the files
     for (options, images) in [
