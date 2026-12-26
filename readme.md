@@ -41,16 +41,12 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 - [ ] Include support for alternative OCR formats, such as PDF
 - [x] Better image differentiation: extension inclusion and exclusion lists with `--include` and `--exclude`, and a size limit with `--max-size`
 - [x] Copy identified matches to directory path for export: `--copy-to`
-- [x] Run on target endpoints without Tesseract: the Rust build has its own OCR. Its models are still separate files, which the program downloads
+- [x] Run on target endpoints without Tesseract: the Rust build has its own OCR, and the programs of the release packages hold its models
 - [ ] Utilize NLP to improve OCR results
 
 ## Install
 
-Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. Then get the models of the built-in OCR:
-
-```
-image_analyzer --download-models
-```
+Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. The program is one file that needs nothing else: from version 0.2.0 on, the models of its built-in OCR are inside it.
 
 Or build the program yourself, which needs [Rust](https://rustup.rs/) 1.94 or later:
 
@@ -63,6 +59,16 @@ target/release/image_analyzer --download-models
 The program file is then `target/release/image_analyzer` (`image_analyzer.exe` on Windows). `--download-models` downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
 
 The models are the work of the ocrs project: Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google Research. Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+To build a program that holds the models, as the release packages do, download them into `rust/models` and turn the feature on:
+
+```
+cd rust
+cargo run -- --download-models --models models
+cargo build --release --features bundled-models
+```
+
+[MODELS-NOTICE.md](MODELS-NOTICE.md), which is part of every package, says more about the models and their licence.
 
 Without the models, the program uses Tesseract if it is installed.
 
@@ -93,11 +99,12 @@ Options:
                                built-in OCR, which uses all processors for one image, and the
                                number of processors with Tesseract]
       --ocr <ENGINE>           How the text of an image is read [default: auto]
-                               - auto:      The built-in OCR if its models are there, otherwise Tesseract
+                               - auto:      The built-in OCR if it has its models, otherwise Tesseract
                                - built-in:  The OCR that is part of this program
                                - tesseract: The Tesseract program, which has to be installed
-      --models <DIRECTORY>     The folder with the models of the built-in OCR
-                               [default: "models" beside the program] [env: IMAGE_ANALYZER_MODELS]
+      --models <DIRECTORY>     A folder with the models of the built-in OCR [default: "models"
+                               beside the program if it has them, then the models inside the
+                               program] [env: IMAGE_ANALYZER_MODELS]
       --download-models        Download the models of the built-in OCR, about 12 MB, into the models
                                folder, and stop
       --tesseract <PROGRAM>    The Tesseract program, if it is not found by itself
@@ -165,9 +172,9 @@ $ image_analyzer -d test_images
 
 | | Built in | Tesseract |
 |---|---|---|
-| Needs | two model files, see Install | the Tesseract program |
+| Needs | its two models, which the programs of the release packages hold, see Install | the Tesseract program |
 | Reads | the Latin alphabet | what its language files cover |
-| Chosen with | `--ocr built-in`, or by itself if the models are there | `--ocr tesseract`, or by itself if they are not |
+| Chosen with | `--ocr built-in`, or by itself if it has its models | `--ocr tesseract`, or by itself if they are not |
 
 On the five test images, the built-in OCR finds the five matches that Tesseract 5 finds, and one more. One second or less is needed for each image.
 

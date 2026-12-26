@@ -232,6 +232,24 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     assert!(found.iter().all(|(keyword, _)| keyword != "user" && keyword != "re:\\bno such text\\b"), "{found:?}");
 }
 
+/// Only in a program that was built with its models: cargo test --features bundled-models
+#[cfg(feature = "bundled-models")]
+#[test]
+fn the_models_inside_the_program_are_used() {
+    let root = repository();
+    for options in [&["--ocr", "built-in"][..], &["--tesseract", "no-such-program-for-this-test"]] {
+        let (code, printed, notes) = run(analyzer().current_dir(&root).args(["-d", "test_images"]).args(options));
+        assert_eq!(code, 0, "{notes}");
+        assert_eq!(matches(&printed).len(), 6, "{printed}");
+        assert!(notes.contains("read with the built-in OCR"), "{notes}");
+    }
+    // A folder that was named has to hold the models
+    let mut command = analyzer();
+    command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--models", "no-such-folder"]);
+    let (code, _, notes) = run(&mut command);
+    assert_eq!(code, 1, "{notes}");
+}
+
 /// Needs the Tesseract program. Run with: cargo test -- --ignored tesseract
 #[test]
 #[ignore = "needs the Tesseract program"]

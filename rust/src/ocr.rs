@@ -22,6 +22,15 @@ pub const MODELS: [(&str, &str); 2] = [
     ("text-recognition.onnx", "86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5"),
 ];
 
+/// The models inside the program, in the order of `MODELS`, if it was built with the feature bundled-models
+#[cfg(feature = "bundled-models")]
+const BUNDLED: Option<[&[u8]; 2]> = Some([
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/models/text-detection.onnx")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/models/text-recognition.onnx")),
+]);
+#[cfg(not(feature = "bundled-models"))]
+const BUNDLED: Option<[&[u8]; 2]> = None;
+
 /// No model is near this size, so a longer answer is not a model
 const MAX_MODEL_SIZE: u64 = 100 * 1024 * 1024;
 
@@ -37,6 +46,11 @@ pub enum Engine {
 pub fn default_models_directory() -> PathBuf {
     let program = std::env::current_exe().ok();
     program.as_deref().and_then(Path::parent).unwrap_or(Path::new(".")).join("models")
+}
+
+/// Whether the program holds the models itself
+pub fn models_bundled() -> bool {
+    BUNDLED.is_some()
 }
 
 pub fn models_present(directory: &Path) -> bool {
@@ -75,14 +89,21 @@ pub fn download_models(directory: &Path, mut progress: impl FnMut(&str)) -> Resu
 }
 
 /// Starts the built-in engine with the models in the directory
-pub fn built_in(directory: &Path) -> Result<Engine, String> {
-    let model = |name: &str| {
-        let path = directory.join(name);
-        rten::Model::load_file(&path).map_err(|error| format!("{}: {error}", path.display()))
+/// The built-in OCR with the models of the directory, or without one with the models inside the program
+pub fn built_in(directory: Option<&Path>) -> Result<Engine, String> {
+    let model = |number: usize| match (directory, BUNDLED) {
+        (Some(directory), _) => {
+            let path = directory.join(MODELS[number].0);
+            rten::Model::load_file(&path).map_err(|error| format!("{}: {error}", path.display()))
+        }
+        (None, Some(bundled)) => {
+            rten::Model::load_static_slice(bundled[number]).map_err(|error| format!("{}: {error}", MODELS[number].0))
+        }
+        (None, None) => Err("this program was built without the models".into()),
     };
     let engine = OcrEngine::new(OcrEngineParams {
-        detection_model: Some(model(MODELS[0].0)?),
-        recognition_model: Some(model(MODELS[1].0)?),
+        detection_model: Some(model(0)?),
+        recognition_model: Some(model(1)?),
         ..Default::default()
     });
     Ok(Engine::BuiltIn(Box::new(engine.map_err(|error| error.to_string())?)))
@@ -169,9 +190,18 @@ mod tests {
         std::fs::write(directory.path().join(MODELS[1].0), "x").unwrap();
         assert!(models_present(directory.path()));
         // Files that are not models are reported with their path
-        let error = built_in(directory.path()).err().unwrap();
+        let error = built_in(Some(directory.path())).err().unwrap();
         assert!(error.contains(MODELS[0].0), "{error}");
         assert_eq!(sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn the_models_inside_the_program_are_the_tested_versions() {
+        assert_eq!(models_bundled(), cfg!(feature = "bundled-models"));
+        for (number, data) in BUNDLED.into_iter().flatten().enumerate() {
+            assert_eq!(sha256(data), MODELS[number].1, "{}", MODELS[number].0);
+        }
+        assert_eq!(built_in(None).is_ok(), models_bundled());
     }
 
     #[test]

@@ -15,9 +15,10 @@ use clap::{Parser, ValueEnum};
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum Ocr {
-    /// The built-in OCR if its models are there, otherwise Tesseract
+    /// The built-in OCR if it has its models, otherwise Tesseract
     Auto,
-    /// The OCR that is part of this program. Needs its models, see --download-models
+    /// The OCR that is part of this program. The programs of the release packages hold its models.
+    /// For others, see --download-models
     BuiltIn,
     /// The Tesseract program, which has to be installed
     Tesseract,
@@ -83,7 +84,8 @@ struct Arguments {
     #[arg(long, value_enum, value_name = "ENGINE", default_value = "auto")]
     ocr: Ocr,
 
-    /// The folder with the models of the built-in OCR [default: "models" beside the program]
+    /// A folder with the models of the built-in OCR [default: "models" beside the program if it has
+    /// them, then the models inside the program]
     #[arg(long, value_name = "DIRECTORY", env = "IMAGE_ANALYZER_MODELS")]
     models: Option<PathBuf>,
 
@@ -115,8 +117,16 @@ fn error(message: &str) {
     eprintln!("[!] {message}");
 }
 
-/// Chooses how the text is read, or says what is missing
+/// Chooses how the text is read, or says what is missing. A folder of models that was named has to hold
+/// them. Without one, the models inside the program are used if the folder beside it has none.
 fn engine(arguments: &Arguments, models: &Path) -> Result<ocr::Engine, String> {
+    let directory = if ocr::models_present(models) {
+        Some(Some(models))
+    } else if arguments.models.is_none() && ocr::models_bundled() {
+        Some(None)
+    } else {
+        None
+    };
     let no_models = || {
         format!(
             "The models of the built-in OCR are not in {}.\n    Run the program once with --download-models to get them.",
@@ -125,10 +135,9 @@ fn engine(arguments: &Arguments, models: &Path) -> Result<ocr::Engine, String> {
     };
     let no_tesseract = "The Tesseract program was not found. Install it, or name it with --tesseract.";
     match arguments.ocr {
-        Ocr::BuiltIn if !ocr::models_present(models) => Err(no_models()),
-        Ocr::BuiltIn => ocr::built_in(models),
+        Ocr::BuiltIn => directory.map_or_else(|| Err(no_models()), ocr::built_in),
         Ocr::Tesseract => ocr::tesseract(arguments.tesseract.as_deref()).ok_or_else(|| no_tesseract.into()),
-        Ocr::Auto if ocr::models_present(models) => ocr::built_in(models),
+        Ocr::Auto if directory.is_some() => directory.map_or_else(|| Err(no_models()), ocr::built_in),
         Ocr::Auto => ocr::tesseract(arguments.tesseract.as_deref())
             .ok_or_else(|| format!("{}\n    Or use Tesseract: it was not found either.", no_models())),
     }
