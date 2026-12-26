@@ -45,9 +45,17 @@ fn shows_its_version_and_help() {
     assert_eq!((code, printed.trim()), (0, concat!("image_analyzer ", env!("CARGO_PKG_VERSION"))));
     let (code, printed, _) = run(analyzer().arg("--help"));
     assert_eq!(code, 0);
-    for option in
-        ["--directory", "--file", "--text", "--no-text", "--ocr", "--models", "--download-models", "--tesseract"]
-    {
+    for option in [
+        "--directory",
+        "--file",
+        "--word",
+        "--text",
+        "--no-text",
+        "--ocr",
+        "--models",
+        "--download-models",
+        "--tesseract",
+    ] {
         assert!(printed.contains(option), "{option}");
     }
 }
@@ -60,7 +68,12 @@ fn wrong_input_is_reported() {
 
     let (code, _, notes) = run(analyzer().arg("-f").arg(root.join("missing.txt")));
     assert_eq!(code, 2, "{notes}");
-    assert!(notes.contains("The keyword file could not be read"), "{notes}");
+    assert!(notes.contains("The keyword file could not be used"), "{notes}");
+
+    std::fs::write(&keywords, "secret\nre:(open\n").unwrap();
+    let (code, _, notes) = run(analyzer().arg("-f").arg(&keywords));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("line 2: not a pattern that can be used"), "{notes}");
 
     std::fs::write(&keywords, "\n  \n").unwrap();
     let (code, _, notes) = run(analyzer().arg("-f").arg(&keywords));
@@ -109,7 +122,7 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
         std::env::var_os("IMAGE_ANALYZER_MODELS").expect("set IMAGE_ANALYZER_MODELS to the folder of the models");
     let root = repository();
     let mut command = analyzer();
-    command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--text", "--models"]).arg(models);
+    command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--text", "--models"]).arg(&models);
     let (code, printed, notes) = run(&mut command);
     assert_eq!(code, 0, "{notes}");
     assert_eq!(
@@ -125,6 +138,18 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     );
     assert_eq!(printed.matches("********** START TEXT **********").count(), 6);
     assert!(notes.contains("5 images found") && notes.contains("Keywords found in 4 of 5 images"), "{notes}");
+
+    // Whole words and patterns
+    let directory = tempfile::tempdir().unwrap();
+    let keywords = directory.path().join("keywords.txt");
+    std::fs::write(&keywords, "user\ncredential\nre:pass(word|phrase)s?\\b\nre:\\bno such text\\b\n").unwrap();
+    let mut command = analyzer();
+    command.current_dir(&root).args(["-d", "test_images", "--ocr", "built-in", "--word", "--models"]).arg(models);
+    let (code, printed, notes) = run(command.arg("-f").arg(&keywords));
+    assert_eq!(code, 0, "{notes}");
+    let found = matches(&printed);
+    assert!(found.contains(&pair("re:pass(word|phrase)s?\\b", "image-8.png")), "{found:?}");
+    assert!(found.iter().all(|(keyword, _)| keyword != "user" && keyword != "re:\\bno such text\\b"), "{found:?}");
 }
 
 /// Needs the Tesseract program. Run with: cargo test -- --ignored tesseract
