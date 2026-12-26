@@ -55,6 +55,10 @@ struct Arguments {
     #[arg(long, value_enum, value_name = "FORMAT", default_value = "text")]
     format: report::Format,
 
+    /// Copy the images in which a keyword was found into this folder
+    #[arg(long, value_name = "DIRECTORY")]
+    copy_to: Option<PathBuf>,
+
     /// How the text of an image is read
     #[arg(long, value_enum, value_name = "ENGINE", default_value = "auto")]
     ocr: Ocr,
@@ -95,6 +99,17 @@ fn engine(arguments: &Arguments, models: &Path) -> Result<ocr::Engine, String> {
     }
 }
 
+/// Copies an image into the folder, at the path that it has below the scanned directory, so that two images
+/// with the same name stay apart
+fn copy(image: &Path, directory: &Path, folder: &Path) -> Result<(), String> {
+    let below = image.strip_prefix(directory).map_err(|error| error.to_string())?;
+    let target = folder.join(below);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::copy(image, &target).map(|_| ()).map_err(|error| error.to_string())
+}
+
 fn run() -> u8 {
     // Wrong options end with exit code 2, which is what clap does by itself
     let arguments = Arguments::parse();
@@ -129,6 +144,18 @@ fn run() -> u8 {
         error(&format!("Not a directory: {}", directory.display()));
         return 2;
     }
+    if let Some(folder) = &arguments.copy_to {
+        if let Err(reason) = std::fs::create_dir_all(folder) {
+            error(&format!("The folder for the copies could not be made: {} ({reason})", folder.display()));
+            return 2;
+        }
+        // A copy of an image onto itself would empty it
+        if folder.canonicalize().ok() == directory.canonicalize().ok() {
+            error("The folder for the copies cannot be the directory that is scanned.");
+            return 2;
+        }
+    }
+
     let engine = match engine(&arguments, &models) {
         Ok(engine) => engine,
         Err(reason) => {
@@ -137,11 +164,12 @@ fn run() -> u8 {
         }
     };
 
-    let found = images::find(&directory);
+    // Not the copies of an earlier run, if their folder is below the directory
+    let found = images::find(&directory, arguments.copy_to.as_deref());
     eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
     let mut report = report::Report::new(arguments.format, arguments.text);
     report.start();
-    let (mut with_match, mut failed) = (0, 0);
+    let (mut with_match, mut failed, mut copied, mut not_copied) = (0, 0, 0, 0);
     for path in &found {
         let text = match images::open(path).and_then(|image| engine.text(&image)) {
             Ok(text) => text,
@@ -153,17 +181,31 @@ fn run() -> u8 {
         };
         let matches = keywords::found(&keywords, &text, arguments.word);
         with_match += usize::from(!matches.is_empty());
+        if let (Some(folder), false) = (&arguments.copy_to, matches.is_empty()) {
+            match copy(path, &directory, folder) {
+                Ok(()) => copied += 1,
+                Err(reason) => {
+                    error(&format!("Not copied: {} ({reason})", path.display()));
+                    not_copied += 1;
+                }
+            }
+        }
         for keyword in matches {
             report.found(path, keyword, &text);
         }
     }
     report.finish(found.len());
     eprintln!("[*] Keywords found in {with_match} of {} images.", found.len());
+    if let Some(folder) = &arguments.copy_to {
+        eprintln!("[*] {copied} images copied to {}", folder.display());
+    }
     if failed > 0 {
         error(&format!("{failed} images could not be read."));
-        return 1;
     }
-    0
+    if not_copied > 0 {
+        error(&format!("{not_copied} images could not be copied."));
+    }
+    u8::from(failed > 0 || not_copied > 0)
 }
 
 fn main() -> ExitCode {

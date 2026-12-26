@@ -50,6 +50,7 @@ fn shows_its_version_and_help() {
         "--file",
         "--word",
         "--format",
+        "--copy-to",
         "--text",
         "--no-text",
         "--ocr",
@@ -85,6 +86,11 @@ fn wrong_input_is_reported() {
     let (code, _, notes) = run(analyzer().arg("-f").arg(&keywords).arg("-d").arg(root.join("missing")));
     assert_eq!(code, 2, "{notes}");
     assert!(notes.contains("Not a directory"), "{notes}");
+
+    let (code, _, notes) =
+        run(analyzer().arg("-f").arg(&keywords).arg("-d").arg(root).arg("--copy-to").arg(root.join(".")));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("cannot be the directory that is scanned"), "{notes}");
 
     let (code, _, notes) = run(analyzer().args(["--ocr", "no-such-engine"]));
     assert_eq!(code, 2, "{notes}");
@@ -158,6 +164,33 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     assert_eq!(printed.matches("\"keyword\": ").count(), 6, "{printed}");
     assert_eq!(printed.matches(", \"text\": \"").count(), 6, "{printed}");
     assert!(printed.trim_end().ends_with("\"errors\": []\n}"), "{printed}");
+
+    // Copies of the images with a match, which a second run does not take for images to read
+    let scanned = tempfile::tempdir().unwrap();
+    std::fs::create_dir(scanned.path().join("deeper")).unwrap();
+    for entry in std::fs::read_dir(root.join("test_images")).unwrap() {
+        let entry = entry.unwrap();
+        let below = if entry.file_name() == "image-8.png" { "deeper/image-8.png".into() } else { entry.file_name() };
+        std::fs::copy(entry.path(), scanned.path().join(below)).unwrap();
+    }
+    let copies = scanned.path().join("found");
+    for _ in 0..2 {
+        let mut command = analyzer();
+        command.current_dir(&root).args(["--ocr", "built-in", "--models"]).arg(&models);
+        let (code, _, notes) = run(command.arg("-d").arg(scanned.path()).arg("--copy-to").arg(&copies));
+        assert_eq!(code, 0, "{notes}");
+        assert!(notes.contains("5 images found") && notes.contains("4 images copied to"), "{notes}");
+        let mut copied: Vec<_> = std::fs::read_dir(&copies)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        copied.sort();
+        assert_eq!(copied, ["IMG_8441.jpg", "Screenshot 2023-03-04 150657.png", "credentialsfileview.png", "deeper"]);
+        assert_eq!(
+            std::fs::read(copies.join("deeper").join("image-8.png")).unwrap(),
+            std::fs::read(root.join("test_images").join("image-8.png")).unwrap()
+        );
+    }
 
     // Whole words and patterns
     let directory = tempfile::tempdir().unwrap();
