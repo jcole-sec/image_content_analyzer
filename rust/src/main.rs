@@ -144,14 +144,6 @@ fn run() -> u8 {
         error(&format!("Not a directory: {}", directory.display()));
         return 2;
     }
-    let engine = match engine(&arguments, &models) {
-        Ok(engine) => engine,
-        Err(reason) => {
-            error(&reason);
-            return 1;
-        }
-    };
-
     if let Some(folder) = &arguments.copy_to {
         if let Err(reason) = std::fs::create_dir_all(folder) {
             error(&format!("The folder for the copies could not be made: {} ({reason})", folder.display()));
@@ -163,6 +155,14 @@ fn run() -> u8 {
             return 2;
         }
     }
+
+    let engine = match engine(&arguments, &models) {
+        Ok(engine) => engine,
+        Err(reason) => {
+            error(&reason);
+            return 1;
+        }
+    };
 
     // Not the copies of an earlier run, if their folder is below the directory
     let found = images::find(&directory, arguments.copy_to.as_deref());
