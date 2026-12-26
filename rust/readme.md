@@ -14,7 +14,7 @@ flowchart LR
     O -->|or| T[Tesseract program]
 ```
 
-The built-in OCR is the [ocrs](https://github.com/robertknight/ocrs) crate. Its models are not part of this repository. `ocr.rs` holds the address they are downloaded from and the SHA-256 of the versions that the tests ran with. Their author states their licence as CC BY-SA 4.0, see the [licence file of ocrs-models](https://github.com/robertknight/ocrs-models/blob/main/LICENSE.md).
+The built-in OCR is the [ocrs](https://github.com/robertknight/ocrs) crate. Its models are not part of this repository. With the feature `bundled-models`, they are put into the program from the `models` folder beside `Cargo.toml`, which is how the release workflow builds the packages; [MODELS-NOTICE.md](../MODELS-NOTICE.md) goes with them. `ocr.rs` holds the address they are downloaded from and the SHA-256 of the versions that the tests ran with. Their author states their licence as CC BY-SA 4.0, see the [licence file of ocrs-models](https://github.com/robertknight/ocrs-models/blob/main/LICENSE.md).
 
 ## Build
 
@@ -41,3 +41,9 @@ cargo test --test cli -- --ignored tesseract
 ```
 
 The first needs the models, and the second the Tesseract program.
+
+With the models in the `models` folder, the program can also be tested as the release packages are built:
+
+```
+cargo test --features bundled-models
+```

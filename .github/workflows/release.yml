@@ -104,35 +104,54 @@ jobs:
       - name: Install the Rust target
         run: rustup target add "$TARGET"
 
+      # The models that go into the program. The program itself downloads them, and keeps only the
+      # tested versions. Where the build cannot run here, a build for this runner does it.
+      - name: Download the models of the built-in OCR
+        working-directory: rust
+        env:
+          RUNS_HERE: ${{ matrix.test }}
+        run: |
+          if [ "$RUNS_HERE" = true ]; then
+            cargo run --locked --target "$TARGET" -- --download-models --models models
+          else
+            cargo run --locked -- --download-models --models models
+          fi
+
       - name: Test
         if: matrix.test
         working-directory: rust
-        run: cargo test --locked --target "$TARGET"
+        run: cargo test --locked --target "$TARGET" --features bundled-models
 
-      # With the program itself, which also checks that the models are the tested versions
-      - name: Read the test images with the built-in OCR
+      - name: Read the test images with the models of a folder
         if: matrix.test
         working-directory: rust
-        run: |
-          cargo run --locked --target "$TARGET" -- --download-models --models models
-          IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --locked --target "$TARGET" --test cli -- --ignored built_in
+        run: IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --locked --target "$TARGET" --features bundled-models --test cli -- --ignored built_in
 
       # On Windows without a need for the Visual C++ runtime, so that the one file is enough
       - name: Build
         working-directory: rust
         env:
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-        run: cargo build --release --locked --target "$TARGET"
+        run: cargo build --release --locked --target "$TARGET" --features bundled-models
 
       - name: Verify version
         if: matrix.test
         working-directory: rust
         run: test "$("target/$TARGET/release/image_analyzer" --version | tr -d '\r')" = "image_analyzer $VERSION"
 
+      # From a folder of its own, as it is when unpacked: without a models folder and without Tesseract
+      - name: Verify that the program reads images by itself
+        if: matrix.test
+        run: |
+          mkdir alone
+          cp "rust/target/$TARGET/release/image_analyzer${{ runner.os == 'Windows' && '.exe' || '' }}" alone/
+          alone/image_analyzer -d test_images --ocr built-in | tee found.txt
+          test "$(grep -c 'keyword: ' found.txt)" = 6
+
       - name: Package
         run: |
           mkdir dist "$NAME"
-          cp readme.md keywords.txt "$NAME/"
+          cp readme.md keywords.txt MODELS-NOTICE.md "$NAME/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp "rust/target/$TARGET/release/image_analyzer.exe" "$NAME/"
             7z a "dist/$NAME.zip" "$NAME" > /dev/null

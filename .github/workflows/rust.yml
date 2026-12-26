@@ -57,6 +57,11 @@ jobs:
       - name: Read the test images with the built-in OCR
         run: IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --locked --test cli -- --ignored built_in
 
+      # As the release packages are built. On one system, since it builds the program a second time
+      - name: Test the program with the models inside it
+        if: runner.os == 'Linux'
+        run: cargo test --locked --features bundled-models
+
       - name: Install Tesseract
         if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends tesseract-ocr
