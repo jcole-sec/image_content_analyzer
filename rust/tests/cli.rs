@@ -35,6 +35,41 @@ fn matches(printed: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Writes a PDF file with one page, which has the text and the JPEG picture
+fn pdf_file(path: &Path, text: &str, jpeg: &Path) {
+    use lopdf::content::{Content, Operation};
+    use lopdf::{dictionary, Document, Object, Stream};
+    let (width, height) = image::image_dimensions(jpeg).unwrap();
+    let mut document = Document::with_version("1.5");
+    let tree = document.new_object_id();
+    let font = document.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    let picture = dictionary! {
+        "Type" => "XObject", "Subtype" => "Image", "Width" => width, "Height" => height,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+    };
+    let picture = document.add_object(Stream::new(picture, std::fs::read(jpeg).unwrap()));
+    let resources =
+        dictionary! { "Font" => dictionary! { "F1" => font }, "XObject" => dictionary! { "Im1" => picture } };
+    let operations = vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 12.into()]),
+        Operation::new("Td", vec![72.into(), 720.into()]),
+        Operation::new("Tj", vec![Object::string_literal(text)]),
+        Operation::new("ET", vec![]),
+    ];
+    let content = document.add_object(Stream::new(dictionary! {}, Content { operations }.encode().unwrap()));
+    let page = document.add_object(dictionary! {
+        "Type" => "Page", "Parent" => tree, "Contents" => content, "Resources" => resources,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+    });
+    document
+        .objects
+        .insert(tree, Object::Dictionary(dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] }));
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    document.trailer.set("Root", catalog);
+    document.save(path).unwrap();
+}
+
 fn pair(keyword: &str, file: &str) -> (String, String) {
     (keyword.to_string(), file.to_string())
 }
@@ -52,6 +87,7 @@ fn shows_its_version_and_help() {
         "--fuzzy",
         "--format",
         "--details",
+        "--pdf",
         "--include",
         "--exclude",
         "--max-size",
@@ -223,6 +259,25 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
         "{spider}"
     );
     assert!(spider.ends_with("Z,,,"), "{spider}");
+
+    // A PDF file with text on its page and a picture of text
+    let papers = tempfile::tempdir().unwrap();
+    let photo = root.join("test_images").join("IMG_8441.jpg");
+    pdf_file(&papers.path().join("paper.pdf"), "The secret plan", &photo);
+    std::fs::write(papers.path().join("broken.pdf"), "%PDF-1.5\nnothing more").unwrap();
+    let mut command = analyzer();
+    command.current_dir(&root).args(["--ocr", "built-in", "--models"]).arg(&models).arg("-d").arg(papers.path());
+    let (code, printed, notes) = run(&mut command);
+    assert_eq!((code, printed.as_str()), (0, ""), "{notes}");
+    assert!(notes.contains("0 images found"), "{notes}");
+    let (code, printed, notes) = run(command.arg("--pdf"));
+    assert_eq!(code, 1, "{notes}");
+    assert_eq!(matches(&printed), [pair("secret", "paper.pdf"), pair("spider", "paper.pdf")]);
+    assert!(printed.contains("[*] OCR Error on file: ") && printed.contains("broken.pdf"), "{printed}");
+    assert!(
+        notes.contains("0 images and 2 PDF files found") && notes.contains("Keywords found in 1 of 2 files"),
+        "{notes}"
+    );
 
     // Only some of the files
     for (options, images) in [

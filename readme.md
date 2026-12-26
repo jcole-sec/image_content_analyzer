@@ -38,7 +38,7 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 
 ## Future Improvements
 
-- [ ] Include support for alternative OCR formats, such as PDF
+- [x] Include support for alternative OCR formats, such as PDF: `--pdf`
 - [x] Better image differentiation: extension inclusion and exclusion lists with `--include` and `--exclude`, and a size limit with `--max-size`
 - [x] Copy identified matches to directory path for export: `--copy-to`
 - [x] Run on target endpoints without Tesseract: the Rust build has its own OCR, and the programs of the release packages hold its models
@@ -96,6 +96,8 @@ Options:
                                with what camera and where it was taken
   -t, --text                   Print the text of the images in which a keyword was found
       --no-text                Do not print that text (the default)
+      --pdf                    Also read PDF files: the text of their pages, and the text of the
+                               pictures in them
       --include <EXTENSIONS>   Read only files with these extensions, separated by commas, for
                                example png,jpg
       --exclude <EXTENSIONS>   Do not read files with these extensions
@@ -171,6 +173,10 @@ $ image_analyzer -d test_images
   ```
 
   In JSON, `errors` lists the images that could not be read, each with a `file` and a `reason`. With CSV, they are reported on the error output.
+- With `--pdf`, PDF files are read as well. Like images, they are found by what they hold. A PDF file is one file with one text: the text of its pages as the file holds it, and what the OCR reads in the pictures on them, which is where the text of a scanned page is. The pages are not drawn, so there are limits:
+  - Pictures stored as JPEG or as plain points, in gray, colors or with a color table, are read. Pictures in JPEG 2000, JBIG2 or fax coding, which some scanners write, are not: a line at the end says how many there were.
+  - Text that is drawn with lines, and text in fonts that do not say which characters they hold, is not found.
+  - A PDF file that needs a password is reported as a file that could not be read.
 - `--include`, `--exclude` and `--max-size` leave files out before anything of them is read, which saves time in large directories. Extensions are compared without regard to case, with or without their dot. What is left is still checked for being an image by what it holds. Note that `--include` also leaves out images with a misleading extension or none.
 - With `--details`, each match also has what identifies its image and what the image says about its origin, for use as evidence:
 

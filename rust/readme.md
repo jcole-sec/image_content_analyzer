@@ -9,6 +9,8 @@ flowchart LR
     M[main.rs:<br>options, and the reading<br>of several images at once] --> I[images.rs:<br>finds and reads images]
     M --> K[keywords.rs:<br>terms, patterns and search]
     M --> R[report.rs:<br>text, JSON or CSV]
+    M --> P[pdf.rs:<br>text and pictures<br>of PDF files]
+    P --> O
     M --> D[details.rs:<br>hash, size, time<br>and EXIF data]
     M --> O[ocr.rs:<br>image to text]
     O -->|built in| C[ocrs crate<br>with two models]

@@ -67,6 +67,7 @@ For support, contact https://github.com/jcole-sec.
 
 ## How it differs from the Rust program
 
+- It reads no PDF files, and has no details of the image files.
 - It has no whole-word search, no search for misread terms and no patterns: a line of the keyword file that starts with `re:` is a term like any other.
 
 - It always needs Tesseract and libmagic.

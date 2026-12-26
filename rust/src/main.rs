@@ -4,9 +4,11 @@ mod details;
 mod images;
 mod keywords;
 mod ocr;
+mod pdf;
 mod report;
 
 use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -69,6 +71,10 @@ struct Arguments {
     /// How the matches are printed
     #[arg(long, value_enum, value_name = "FORMAT", default_value = "text")]
     format: report::Format,
+
+    /// Also read PDF files: the text of their pages, and the text of the pictures in them
+    #[arg(long)]
+    pdf: bool,
 
     /// Read only files with these extensions, separated by commas, for example png,jpg
     #[arg(long, value_name = "EXTENSIONS", value_delimiter = ',')]
@@ -167,7 +173,12 @@ fn copy(image: &Path, directory: &Path, folder: &Path) -> Result<(), String> {
 
 /// Reads the text of the images, several at the same time, and hands each result to `each` in the order of
 /// the paths, as soon as all results before it are there
-fn read_all(paths: &[PathBuf], engine: &ocr::Engine, jobs: usize, mut each: impl FnMut(&Path, Result<String, String>)) {
+fn read_all(
+    paths: &[PathBuf],
+    read: &(dyn Fn(&Path) -> Result<String, String> + Sync),
+    jobs: usize,
+    mut each: impl FnMut(&Path, Result<String, String>),
+) {
     let next = AtomicUsize::new(0);
     let (sender, receiver) = mpsc::channel();
     std::thread::scope(|scope| {
@@ -176,8 +187,7 @@ fn read_all(paths: &[PathBuf], engine: &ocr::Engine, jobs: usize, mut each: impl
             scope.spawn(move || loop {
                 let index = next.fetch_add(1, Ordering::Relaxed);
                 let Some(path) = paths.get(index) else { break };
-                let text = images::open(path).and_then(|image| engine.text(&image));
-                if sender.send((index, text)).is_err() {
+                if sender.send((index, read(path))).is_err() {
                     break;
                 }
             });
@@ -255,9 +265,29 @@ fn run() -> u8 {
         include: images::Filter::extensions(&arguments.include),
         exclude: images::Filter::extensions(&arguments.exclude),
         max_size: arguments.max_size,
+        pdf: arguments.pdf,
     };
     let found = images::find(&directory, arguments.copy_to.as_deref(), &filter);
-    eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
+    let documents = if arguments.pdf { found.iter().filter(|path| images::is_pdf(path)).count() } else { 0 };
+    let (number, files) = if arguments.pdf {
+        (format!("{} images and {documents} PDF files", found.len() - documents), "files")
+    } else {
+        (format!("{} images", found.len()), "images")
+    };
+    eprintln!("[*] {number} found. Their text is read with {}.", engine.name());
+
+    // Pictures inside PDF files that could not be read
+    let unread = AtomicUsize::new(0);
+    let read = |path: &Path| {
+        if !(arguments.pdf && images::is_pdf(path)) {
+            return images::open(path).and_then(|image| engine.text(&image));
+        }
+        // A fault in the reading of one file must not end the reading of the others
+        let read = catch_unwind(AssertUnwindSafe(|| pdf::read(path, &|picture| engine.text(picture))));
+        let read = read.unwrap_or_else(|_| Err("the PDF file could not be read".into()))?;
+        unread.fetch_add(read.unread, Ordering::Relaxed);
+        Ok(read.text)
+    };
     let mut report = report::Report::new(arguments.format, arguments.text, arguments.fuzzy > 0, arguments.details);
     report.start();
     let (mut with_match, mut failed, mut copied, mut not_copied) = (0, 0, 0, 0);
@@ -267,7 +297,7 @@ fn run() -> u8 {
         (None, ocr::Engine::BuiltIn(_)) => 2,
         (None, ocr::Engine::Tesseract(_)) => std::thread::available_parallelism().map_or(1, |number| number.get()),
     };
-    read_all(&found, &engine, jobs, |path, text| {
+    read_all(&found, &read, jobs, |path, text| {
         let text = match text {
             Ok(text) => text,
             Err(reason) => {
@@ -295,15 +325,19 @@ fn run() -> u8 {
         }
     });
     report.finish(found.len());
-    eprintln!("[*] Keywords found in {with_match} of {} images.", found.len());
+    eprintln!("[*] Keywords found in {with_match} of {} {files}.", found.len());
+    let unread = unread.into_inner();
+    if unread > 0 {
+        eprintln!("[*] {unread} pictures inside PDF files are stored in a way that this program cannot read.");
+    }
     if let Some(folder) = &arguments.copy_to {
-        eprintln!("[*] {copied} images copied to {}", folder.display());
+        eprintln!("[*] {copied} {files} copied to {}", folder.display());
     }
     if failed > 0 {
-        error(&format!("{failed} images could not be read."));
+        error(&format!("{failed} {files} could not be read."));
     }
     if not_copied > 0 {
-        error(&format!("{not_copied} images could not be copied."));
+        error(&format!("{not_copied} {files} could not be copied."));
     }
     u8::from(failed > 0 || not_copied > 0)
 }
