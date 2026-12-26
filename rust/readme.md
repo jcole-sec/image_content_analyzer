@@ -6,14 +6,15 @@ The source of `image_analyzer`, the program that the [main readme](../readme.md)
 
 ```mermaid
 flowchart LR
-    M[main.rs:<br>options and output] --> I[images.rs:<br>finds and reads images]
-    M --> K[keywords.rs:<br>keyword file and search]
+    M[main.rs:<br>options, and the reading<br>of several images at once] --> I[images.rs:<br>finds and reads images]
+    M --> K[keywords.rs:<br>terms, patterns and search]
+    M --> R[report.rs:<br>text, JSON or CSV]
     M --> O[ocr.rs:<br>image to text]
     O -->|built in| C[ocrs crate<br>with two models]
     O -->|or| T[Tesseract program]
 ```
 
-The built-in OCR is the [ocrs](https://github.com/robertknight/ocrs) crate. Its models are not part of this repository. `ocr.rs` holds the address they are downloaded from and the SHA-256 of the versions that the tests ran with.
+The built-in OCR is the [ocrs](https://github.com/robertknight/ocrs) crate. Its models are not part of this repository. `ocr.rs` holds the address they are downloaded from and the SHA-256 of the versions that the tests ran with. Their author states their licence as CC BY-SA 4.0, see the [licence file of ocrs-models](https://github.com/robertknight/ocrs-models/blob/main/LICENSE.md).
 
 ## Build
 

@@ -41,7 +41,7 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 - [ ] Include support for alternative OCR formats, such as PDF
 - [x] Better image differentiation: extension inclusion and exclusion lists with `--include` and `--exclude`, and a size limit with `--max-size`
 - [x] Copy identified matches to directory path for export: `--copy-to`
-- [x] Run on target endpoints without Tesseract: the Rust build has its own OCR. Its models are still separate files
+- [x] Run on target endpoints without Tesseract: the Rust build has its own OCR. Its models are still separate files, which the program downloads
 - [ ] Utilize NLP to improve OCR results
 
 ## Install
@@ -61,6 +61,8 @@ target/release/image_analyzer --download-models
 ```
 
 The program file is then `target/release/image_analyzer` (`image_analyzer.exe` on Windows). `--download-models` downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
+
+The models are the work of the ocrs project: Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google Research. Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 Without the models, the program uses Tesseract if it is installed.
 
