@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 clap = { version = "4.5", features = ["derive", "env"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+regex = "1"
 ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
 rten = "0.28"
 sha2 = "0.11"

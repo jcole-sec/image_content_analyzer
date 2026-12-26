@@ -24,7 +24,9 @@ enum Ocr {
     name = "image_analyzer",
     version,
     about = "image_analyzer queries the images within a given directory path for the presence of specified keywords.",
-    after_help = "Images are found by what they hold, not by their extension.\n\
+    after_help = "A line of the keyword file that starts with re: is a regular expression, for example\n\
+                  re:\\bAKIA[0-9A-Z]{16}\\b\n\
+                  Images are found by what they hold, not by their extension.\n\
                   The built-in OCR reads the Latin alphabet. For other writing, use --ocr tesseract."
 )]
 struct Arguments {
@@ -32,9 +34,13 @@ struct Arguments {
     #[arg(short, long, value_name = "DIRECTORY")]
     directory: Option<PathBuf>,
 
-    /// The path to the keyword list file, with one term per line
+    /// The path to the keyword list file, with one term per line, or a pattern after "re:"
     #[arg(short, long, value_name = "FILE", default_value = "keywords.txt")]
     file: PathBuf,
+
+    /// Find a term only as a whole word, not inside a longer word
+    #[arg(short, long)]
+    word: bool,
 
     /// Print the text of the images in which a keyword was found
     #[arg(short, long, overrides_with = "no_text")]
@@ -109,7 +115,7 @@ fn run() -> u8 {
         }
         Ok(keywords) => keywords,
         Err(reason) => {
-            error(&format!("The keyword file could not be read: {} ({reason})", arguments.file.display()));
+            error(&format!("The keyword file could not be used: {} ({reason})", arguments.file.display()));
             return 2;
         }
     };
@@ -138,7 +144,7 @@ fn run() -> u8 {
                 continue;
             }
         };
-        let matches = keywords::found(&keywords, &text);
+        let matches = keywords::found(&keywords, &text, arguments.word);
         with_match += usize::from(!matches.is_empty());
         for keyword in matches {
             println!("[+] Match found:\n keyword: {keyword}\n file: {}\n", path.display());
@@ -167,6 +173,7 @@ mod tests {
     fn options_are_understood() {
         let arguments = Arguments::try_parse_from(["image_analyzer"]).unwrap();
         assert!(!arguments.text && arguments.ocr == Ocr::Auto && arguments.file == Path::new("keywords.txt"));
+        assert!(!arguments.word && Arguments::try_parse_from(["image_analyzer", "-w"]).unwrap().word);
         assert!(Arguments::try_parse_from(["image_analyzer", "-t"]).unwrap().text);
         assert!(Arguments::try_parse_from(["image_analyzer", "--text", "--no-text"]).is_ok_and(|a| !a.text));
         assert!(Arguments::try_parse_from(["image_analyzer", "--no-text", "--text"]).is_ok_and(|a| a.text));

@@ -67,8 +67,9 @@ Usage: image_analyzer [OPTIONS]
 
 Options:
   -d, --directory <DIRECTORY>  The directory path to scan [default: current directory]
-  -f, --file <FILE>            The path to the keyword list file, with one term per line
-                               [default: keywords.txt]
+  -f, --file <FILE>            The path to the keyword list file, with one term per line, or a
+                               pattern after "re:" [default: keywords.txt]
+  -w, --word                   Find a term only as a whole word, not inside a longer word
   -t, --text                   Print the text of the images in which a keyword was found
       --no-text                Do not print that text (the default)
       --ocr <ENGINE>           How the text of an image is read [default: auto]
@@ -83,6 +84,8 @@ Options:
   -h, --help                   Print help
   -V, --version                Print version
 
+A line of the keyword file that starts with re: is a regular expression, for example
+re:\bAKIA[0-9A-Z]{16}\b
 Images are found by what they hold, not by their extension.
 The built-in OCR reads the Latin alphabet. For other writing, use --ocr tesseract.
 ```
@@ -104,6 +107,15 @@ $ image_analyzer -d test_images
 ```
 
 - Keywords are compared without regard to case. Empty lines in the keyword file are left out.
+- With `--word`, a term is found only as a whole word: `pass` is then not found in `password`.
+- A line that starts with `re:` is a [regular expression](https://docs.rs/regex/latest/regex/#syntax), for what a fixed term cannot describe. It is also compared without regard to case, and `^` and `$` stand for the start and end of a line. A match shows the line as it was written. `--word` does not change patterns; use `\b` in them.
+
+  ```
+  secret
+  re:\bAKIA[0-9A-Z]{16}\b
+  re:\b\d{4}([ -]?\d{4}){3}\b
+  re:pass(word|phrase)s?\s*[:=]
+  ```
 - With `--text`, the whole text of an image follows each of its matches.
 - The lines that start with `[*]` at the beginning and the end go to the error output, so the matches can be saved to a file on their own.
 - The exit code is 0, or 1 if an image could not be read or no OCR is available, or 2 for wrong options, a keyword file that cannot be used or a directory that does not exist.
