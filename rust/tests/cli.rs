@@ -50,6 +50,9 @@ fn shows_its_version_and_help() {
         "--file",
         "--word",
         "--format",
+        "--include",
+        "--exclude",
+        "--max-size",
         "--copy-to",
         "--text",
         "--no-text",
@@ -91,6 +94,10 @@ fn wrong_input_is_reported() {
         run(analyzer().arg("-f").arg(&keywords).arg("-d").arg(root).arg("--copy-to").arg(root.join(".")));
     assert_eq!(code, 2, "{notes}");
     assert!(notes.contains("cannot be the directory that is scanned"), "{notes}");
+
+    let (code, _, notes) = run(analyzer().args(["--max-size", "5 TB"]));
+    assert_eq!(code, 2, "{notes}");
+    assert!(notes.contains("the unit is not B, KB, MB or GB"), "{notes}");
 
     let (code, _, notes) = run(analyzer().args(["--ocr", "no-such-engine"]));
     assert_eq!(code, 2, "{notes}");
@@ -164,6 +171,19 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     assert_eq!(printed.matches("\"keyword\": ").count(), 6, "{printed}");
     assert_eq!(printed.matches(", \"text\": \"").count(), 6, "{printed}");
     assert!(printed.trim_end().ends_with("\"errors\": []\n}"), "{printed}");
+
+    // Only some of the files
+    for (options, images) in [
+        (&["--include", "PNG"][..], 4),
+        (&["--exclude", ".png,gif"], 1),
+        (&["--include", "png,jpg", "--exclude", "jpg"], 4),
+        (&["--max-size", "50KB"], 3),
+        (&["--max-size", "0"], 0),
+    ] {
+        let (code, _, notes) = run(base().args(options));
+        assert_eq!(code, 0, "{notes}");
+        assert!(notes.contains(&format!("{images} images found")), "{options:?}: {notes}");
+    }
 
     // Copies of the images with a match, which a second run does not take for images to read
     let scanned = tempfile::tempdir().unwrap();

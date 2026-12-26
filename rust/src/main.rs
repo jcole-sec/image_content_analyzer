@@ -55,6 +55,18 @@ struct Arguments {
     #[arg(long, value_enum, value_name = "FORMAT", default_value = "text")]
     format: report::Format,
 
+    /// Read only files with these extensions, separated by commas, for example png,jpg
+    #[arg(long, value_name = "EXTENSIONS", value_delimiter = ',')]
+    include: Vec<String>,
+
+    /// Do not read files with these extensions
+    #[arg(long, value_name = "EXTENSIONS", value_delimiter = ',')]
+    exclude: Vec<String>,
+
+    /// Do not read files that are larger than this, for example 500KB or 20MB
+    #[arg(long, value_name = "SIZE", value_parser = size)]
+    max_size: Option<u64>,
+
     /// Copy the images in which a keyword was found into this folder
     #[arg(long, value_name = "DIRECTORY")]
     copy_to: Option<PathBuf>,
@@ -74,6 +86,21 @@ struct Arguments {
     /// The Tesseract program, if it is not found by itself
     #[arg(long, value_name = "PROGRAM")]
     tesseract: Option<PathBuf>,
+}
+
+/// A number of bytes, as a whole number that can be followed by B, KB, MB or GB
+fn size(text: &str) -> Result<u64, String> {
+    let lowercase = text.trim().to_lowercase();
+    let digits = lowercase.trim_end_matches(|character: char| character.is_ascii_alphabetic());
+    let factor: u64 = match &lowercase[digits.len()..] {
+        "" | "b" => 1,
+        "k" | "kb" => 1024,
+        "m" | "mb" => 1024 * 1024,
+        "g" | "gb" => 1024 * 1024 * 1024,
+        _ => return Err("the unit is not B, KB, MB or GB".into()),
+    };
+    let number: u64 = digits.trim_end().parse().map_err(|_| "not a whole number with a unit, such as 20MB")?;
+    number.checked_mul(factor).ok_or_else(|| "too large".into())
 }
 
 fn error(message: &str) {
@@ -165,7 +192,12 @@ fn run() -> u8 {
     }
 
     // Not the copies of an earlier run, if their folder is below the directory
-    let found = images::find(&directory, arguments.copy_to.as_deref());
+    let filter = images::Filter {
+        include: images::Filter::extensions(&arguments.include),
+        exclude: images::Filter::extensions(&arguments.exclude),
+        max_size: arguments.max_size,
+    };
+    let found = images::find(&directory, arguments.copy_to.as_deref(), &filter);
     eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
     let mut report = report::Report::new(arguments.format, arguments.text);
     report.start();
@@ -237,5 +269,26 @@ mod tests {
             .is_ok_and(|a| a.format == report::Format::Json));
         assert!(Arguments::try_parse_from(["image_analyzer", "--format", "xml"]).is_err());
         <Arguments as clap::CommandFactory>::command().debug_assert();
+
+        let arguments = Arguments::try_parse_from([
+            "image_analyzer",
+            "--include",
+            "png,.JPG",
+            "--exclude",
+            "gif",
+            "--max-size",
+            "2mb",
+        ])
+        .unwrap();
+        assert_eq!(
+            (arguments.include, arguments.exclude),
+            (vec!["png".to_string(), ".JPG".into()], vec!["gif".to_string()])
+        );
+        assert_eq!(arguments.max_size, Some(2 * 1024 * 1024));
+        assert_eq!((size("0"), size("12"), size("12B"), size(" 3 kb ")), (Ok(0), Ok(12), Ok(12), Ok(3072)));
+        assert_eq!((size("5K"), size("1G")), (Ok(5120), Ok(1024 * 1024 * 1024)));
+        for wrong in ["", "MB", "1.5MB", "-1", "5 TB", "99999999999999999999", "99999999999GB"] {
+            assert!(size(wrong).is_err(), "{wrong}");
+        }
     }
 }

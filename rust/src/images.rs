@@ -7,6 +7,33 @@ use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, ImageFormat};
 
+/// Which files are looked at, before anything of them is read
+#[derive(Default)]
+pub struct Filter {
+    /// If not empty, only files with one of these extensions: in lower case, without the dot
+    pub include: Vec<String>,
+    /// No files with one of these extensions
+    pub exclude: Vec<String>,
+    /// No files with more bytes than this
+    pub max_size: Option<u64>,
+}
+
+impl Filter {
+    /// The extensions as they are compared: in lower case and without a dot at the start
+    pub fn extensions(given: &[String]) -> Vec<String> {
+        given.iter().map(|extension| extension.trim().trim_start_matches('.').to_lowercase()).collect()
+    }
+
+    fn allows(&self, path: &Path, size: impl FnOnce() -> Option<u64>) -> bool {
+        // A file without an extension has the empty one
+        let extension =
+            path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default();
+        (self.include.is_empty() || self.include.contains(&extension))
+            && !self.exclude.contains(&extension)
+            && self.max_size.is_none_or(|most| size().is_some_and(|size| size <= most))
+    }
+}
+
 /// Returns the format of the file if its first bytes are those of an image that can be read
 pub fn format(path: &Path) -> Option<ImageFormat> {
     let mut start = Vec::new();
@@ -15,9 +42,9 @@ pub fn format(path: &Path) -> Option<ImageFormat> {
 }
 
 /// Returns the image files below the directory, in the order of their paths. The folder `without`, if it is
-/// below the directory, is left out.
-pub fn find(directory: &Path, without: Option<&Path>) -> Vec<PathBuf> {
-    fn walk(directory: &Path, without: Option<&Path>, found: &mut Vec<PathBuf>) {
+/// below the directory, is left out, and so are the files that the filter does not allow.
+pub fn find(directory: &Path, without: Option<&Path>, filter: &Filter) -> Vec<PathBuf> {
+    fn walk(directory: &Path, without: Option<&Path>, filter: &Filter, found: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(directory) else {
             return;
         };
@@ -26,9 +53,12 @@ pub fn find(directory: &Path, without: Option<&Path>) -> Vec<PathBuf> {
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() {
                 if without.is_none_or(|without| path.canonicalize().map_or(true, |path| path != without)) {
-                    walk(&path, without, found);
+                    walk(&path, without, filter, found);
                 }
-            } else if path.is_file() && format(&path).is_some() {
+            } else if path.is_file()
+                && filter.allows(&path, || entry.metadata().ok().map(|data| data.len()))
+                && format(&path).is_some()
+            {
                 // Links to directories are not followed, so that a loop of them cannot keep this going
                 found.push(path);
             }
@@ -37,7 +67,7 @@ pub fn find(directory: &Path, without: Option<&Path>) -> Vec<PathBuf> {
     // Compared in the one form that every way of writing a path leads to
     let without = without.and_then(|without| without.canonicalize().ok());
     let mut found = Vec::new();
-    walk(directory, without.as_deref(), &mut found);
+    walk(directory, without.as_deref(), filter, &mut found);
     found.sort();
     found
 }
@@ -68,16 +98,33 @@ mod tests {
         std::fs::write(root.join("empty.jpg"), "").unwrap();
         std::fs::write(root.join("drawing.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
 
-        let found = find(root, None);
+        let all = Filter::default();
+        let found = find(root, None, &all);
         assert_eq!(found, [root.join("a.txt"), root.join("b.png"), root.join("sub.folder").join("noextension")]);
         assert_eq!(format(&found[0]), Some(ImageFormat::Jpeg));
         assert_eq!(open(&found[0]).unwrap().width(), 4);
         assert!(open(&root.join("notes.png")).is_err());
-        assert!(find(&root.join("missing"), None).is_empty());
+        assert!(find(&root.join("missing"), None, &all).is_empty());
 
         // Without one folder, however it is written
-        assert_eq!(find(root, Some(&root.join("sub.folder").join("..").join("sub.folder"))).len(), 2);
-        assert_eq!(find(root, Some(&root.join("missing"))).len(), 3);
-        assert!(find(root, Some(root)).len() == 3, "the directory itself is not left out");
+        assert_eq!(find(root, Some(&root.join("sub.folder").join("..").join("sub.folder")), &all).len(), 2);
+        assert_eq!(find(root, Some(&root.join("missing")), &all).len(), 3);
+        assert!(find(root, Some(root), &all).len() == 3, "the directory itself is not left out");
+
+        // Only some of the files
+        let names = |filter: Filter| -> Vec<String> {
+            let found = find(root, None, &filter);
+            found.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        };
+        let list =
+            |extensions: &[&str]| Filter::extensions(&extensions.iter().map(|one| one.to_string()).collect::<Vec<_>>());
+        assert_eq!(names(Filter { include: list(&[".PNG", " txt"]), ..Filter::default() }), ["a.txt", "b.png"]);
+        assert_eq!(names(Filter { exclude: list(&["png"]), ..Filter::default() }), ["a.txt", "noextension"]);
+        assert_eq!(names(Filter { include: list(&[""]), ..Filter::default() }), ["noextension"]);
+        assert_eq!(names(Filter { include: list(&["png"]), exclude: list(&["Png"]), ..Filter::default() }), [""; 0]);
+        let size = std::fs::metadata(root.join("b.png")).unwrap().len();
+        assert!(names(Filter { max_size: Some(size), ..Filter::default() }).contains(&"b.png".to_string()));
+        assert!(!names(Filter { max_size: Some(size - 1), ..Filter::default() }).contains(&"b.png".to_string()));
+        assert!(names(Filter { max_size: Some(0), ..Filter::default() }).is_empty());
     }
 }
