@@ -87,6 +87,9 @@ Options:
       --exclude <EXTENSIONS>   Do not read files with these extensions
       --max-size <SIZE>        Do not read files that are larger than this, for example 500KB or 20MB
       --copy-to <DIRECTORY>    Copy the images in which a keyword was found into this folder
+  -j, --jobs <NUMBER>          How many images are read at the same time [default: 2 with the
+                               built-in OCR, which uses all processors for one image, and the
+                               number of processors with Tesseract]
       --ocr <ENGINE>           How the text of an image is read [default: auto]
                                - auto:      The built-in OCR if its models are there, otherwise Tesseract
                                - built-in:  The OCR that is part of this program
@@ -165,6 +168,8 @@ $ image_analyzer -d test_images
 | Chosen with | `--ocr built-in`, or by itself if the models are there | `--ocr tesseract`, or by itself if they are not |
 
 On the five test images, the built-in OCR finds the five matches that Tesseract 5 finds, and one more. One second or less is needed for each image.
+
+Several images are read at the same time, and the matches are still printed in the order of the paths. This helps Tesseract most, since it uses one processor for an image: 40 images took 21 seconds one after the other and 3 seconds together, on a computer with 20 processors. The built-in OCR already uses all processors for one image, so there the gain was about 15 percent. `--jobs` sets the number.
 
 Tesseract is looked for on the `PATH`, and on Windows also in `C:\Program Files\Tesseract-OCR`. If it is somewhere else, name it with `--tesseract`.
 

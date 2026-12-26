@@ -5,8 +5,11 @@ mod keywords;
 mod ocr;
 mod report;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 use clap::{Parser, ValueEnum};
 
@@ -70,6 +73,11 @@ struct Arguments {
     /// Copy the images in which a keyword was found into this folder
     #[arg(long, value_name = "DIRECTORY")]
     copy_to: Option<PathBuf>,
+
+    /// How many images are read at the same time [default: 2 with the built-in OCR, which uses all
+    /// processors for one image, and the number of processors with Tesseract]
+    #[arg(short, long, value_name = "NUMBER", value_parser = clap::value_parser!(u32).range(1..))]
+    jobs: Option<u32>,
 
     /// How the text of an image is read
     #[arg(long, value_enum, value_name = "ENGINE", default_value = "auto")]
@@ -137,6 +145,37 @@ fn copy(image: &Path, directory: &Path, folder: &Path) -> Result<(), String> {
     std::fs::copy(image, &target).map(|_| ()).map_err(|error| error.to_string())
 }
 
+/// Reads the text of the images, several at the same time, and hands each result to `each` in the order of
+/// the paths, as soon as all results before it are there
+fn read_all(paths: &[PathBuf], engine: &ocr::Engine, jobs: usize, mut each: impl FnMut(&Path, Result<String, String>)) {
+    let next = AtomicUsize::new(0);
+    let (sender, receiver) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.clamp(1, paths.len().max(1)) {
+            let (sender, next) = (sender.clone(), &next);
+            scope.spawn(move || loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(path) = paths.get(index) else { break };
+                let text = images::open(path).and_then(|image| engine.text(&image));
+                if sender.send((index, text)).is_err() {
+                    break;
+                }
+            });
+        }
+        // So that the loop below ends when the threads do
+        drop(sender);
+        let mut waiting = BTreeMap::new();
+        let mut due = 0;
+        for (index, text) in receiver {
+            waiting.insert(index, text);
+            while let Some(text) = waiting.remove(&due) {
+                each(&paths[due], text);
+                due += 1;
+            }
+        }
+    });
+}
+
 fn run() -> u8 {
     // Wrong options end with exit code 2, which is what clap does by itself
     let arguments = Arguments::parse();
@@ -202,13 +241,19 @@ fn run() -> u8 {
     let mut report = report::Report::new(arguments.format, arguments.text);
     report.start();
     let (mut with_match, mut failed, mut copied, mut not_copied) = (0, 0, 0, 0);
-    for path in &found {
-        let text = match images::open(path).and_then(|image| engine.text(&image)) {
+    let jobs = match (arguments.jobs, &engine) {
+        (Some(number), _) => number as usize,
+        // It already uses all processors for one image. A second image fills its pauses; more gain nothing.
+        (None, ocr::Engine::BuiltIn(_)) => 2,
+        (None, ocr::Engine::Tesseract(_)) => std::thread::available_parallelism().map_or(1, |number| number.get()),
+    };
+    read_all(&found, &engine, jobs, |path, text| {
+        let text = match text {
             Ok(text) => text,
             Err(reason) => {
                 report.failed(path, &reason);
                 failed += 1;
-                continue;
+                return;
             }
         };
         let matches = keywords::found(&keywords, &text, arguments.word);
@@ -225,7 +270,7 @@ fn run() -> u8 {
         for keyword in matches {
             report.found(path, keyword, &text);
         }
-    }
+    });
     report.finish(found.len());
     eprintln!("[*] Keywords found in {with_match} of {} images.", found.len());
     if let Some(folder) = &arguments.copy_to {
@@ -264,7 +309,9 @@ mod tests {
                 && arguments.file == Path::new("y")
         );
         assert!(Arguments::try_parse_from(["image_analyzer", "--ocr", "other"]).is_err());
-        assert!(arguments.format == report::Format::Text);
+        assert!(arguments.format == report::Format::Text && arguments.jobs.is_none());
+        assert_eq!(Arguments::try_parse_from(["image_analyzer", "-j", "3"]).unwrap().jobs, Some(3));
+        assert!(Arguments::try_parse_from(["image_analyzer", "--jobs", "0"]).is_err());
         assert!(Arguments::try_parse_from(["image_analyzer", "--format", "json"])
             .is_ok_and(|a| a.format == report::Format::Json));
         assert!(Arguments::try_parse_from(["image_analyzer", "--format", "xml"]).is_err());
