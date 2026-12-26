@@ -54,6 +54,7 @@ fn shows_its_version_and_help() {
         "--exclude",
         "--max-size",
         "--copy-to",
+        "--jobs",
         "--text",
         "--no-text",
         "--ocr",
@@ -171,6 +172,12 @@ fn the_built_in_ocr_finds_the_keywords_in_the_test_images() {
     assert_eq!(printed.matches("\"keyword\": ").count(), 6, "{printed}");
     assert_eq!(printed.matches(", \"text\": \"").count(), 6, "{printed}");
     assert!(printed.trim_end().ends_with("\"errors\": []\n}"), "{printed}");
+
+    // The same output in the same order, however many images are read at the same time
+    let (_, one, _) = run(base().args(["--jobs", "1"]));
+    let (_, many, _) = run(base().args(["--jobs", "16"]));
+    assert_eq!(matches(&one).len(), 6);
+    assert_eq!(one, many);
 
     // Only some of the files
     for (options, images) in [
