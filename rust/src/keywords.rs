@@ -129,20 +129,17 @@ mod tests {
     #[test]
     fn patterns_are_found() {
         let keywords = parse(
-            "re:\\b\\d{4}([ -]?\\d{4}){3}\\b\nRE:literal\nre:^key\\s*[:=]\nre:AKIA[0-9A-Z]{16}  \nre:AKIA[0-9A-Z]{16}",
+            "re:\\b\\d{4}([ -]?\\d{4}){3}\\b\nRE:literal\nre:^key\\s*[:=]\nre:tok_[0-9a-f]{8}  \nre:tok_[0-9a-f]{8}",
         )
         .unwrap();
         assert_eq!(
             names(&keywords),
-            ["re:\\b\\d{4}([ -]?\\d{4}){3}\\b", "re:literal", "re:^key\\s*[:=]", "re:AKIA[0-9A-Z]{16}"]
+            ["re:\\b\\d{4}([ -]?\\d{4}){3}\\b", "re:literal", "re:^key\\s*[:=]", "re:tok_[0-9a-f]{8}"]
         );
         assert_eq!(found(&keywords, "card 4111 1111-11111111.", true), ["re:\\b\\d{4}([ -]?\\d{4}){3}\\b"]);
         assert!(found(&keywords, "card 4111 1111 1111 11112", false).is_empty());
         // Without regard to case, and with ^ at the start of each line
-        assert_eq!(
-            found(&keywords, "id\nKey = akiaabcdefghij012345", false),
-            ["re:^key\\s*[:=]", "re:AKIA[0-9A-Z]{16}"]
-        );
+        assert_eq!(found(&keywords, "id\nKey = TOK_0123ABCD", false), ["re:^key\\s*[:=]", "re:tok_[0-9a-f]{8}"]);
         // Only a lowercase prefix makes a pattern
         assert_eq!(found(&keywords, "a RE:Literal b", false), ["re:literal"]);
     }
