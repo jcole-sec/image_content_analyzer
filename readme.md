@@ -116,7 +116,7 @@ $ image_analyzer -d test_images
 | Reads | the Latin alphabet | what its language files cover |
 | Chosen with | `--ocr built-in`, or by itself if the models are there | `--ocr tesseract`, or by itself if they are not |
 
-On the five test images, the built-in OCR finds the four matches that Tesseract 5 finds through the Python build, and two more. One second or less is needed for each image.
+On the five test images, the built-in OCR finds the five matches that Tesseract 5 finds, and one more. One second or less is needed for each image.
 
 Tesseract is looked for on the `PATH`, and on Windows also in `C:\Program Files\Tesseract-OCR`. If it is somewhere else, name it with `--tesseract`.
 

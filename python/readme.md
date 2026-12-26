@@ -69,6 +69,4 @@ For support, contact https://github.com/jcole-sec.
 
 - It always needs Tesseract and libmagic.
 - A file is taken for an image if libmagic's description of it contains the word "image", and a few extensions are left out. The Rust program reads the first bytes of each file itself.
-- Images with a color table, which many PNG and GIF files are, are passed to Tesseract as the numbers of their colors and not as the colors. Their text is then mostly not found. In `test_images`, this hides the match in `credentialsfileview.png`.
-- An empty line in the keyword file matches every image.
 - The images are checked in the order in which the system lists them, not in the order of their paths.
