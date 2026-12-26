@@ -12,9 +12,9 @@ clap = { version = "4.5", features = ["derive", "env"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
 rten = "0.28"
-sha2 = "0.10"
+sha2 = "0.11"
 tempfile = "3"
-ureq = "2.12"
+ureq = "3"
 
 [profile.release]
 lto = true

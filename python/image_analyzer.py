@@ -13,6 +13,7 @@ def parse_keywords(keyword_file):
     with open(keyword_file, 'r') as f:
         keywords = [str(x).lower().rstrip() for x in
                     f.readlines()]  # convert to lower case and remove trailing newline characters
+    keywords = [x for x in keywords if x.strip()]  # an empty line would match every image
     return keywords
 
 
@@ -39,7 +40,9 @@ def perform_ocr(image):
     if os.name == 'nt':
         tesseract_path = r'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
         pytesseract.pytesseract.tesseract_cmd = tesseract_path
-    img_array = np.array(Image.open(image))  # Open image with Pillow and convert to np array for processing
+    # Open image with Pillow and convert to np array for processing; as colors, since an image
+    # with a color table would otherwise be passed on as the numbers of its colors
+    img_array = np.array(Image.open(image).convert('RGB'))
     text = pytesseract.image_to_string(img_array)  # tesseract execution, output to text; to tune, ref: https://pypi.org/project/pytesseract/
     return text
 

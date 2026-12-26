@@ -60,7 +60,7 @@ pub fn download_models(directory: &Path, mut progress: impl FnMut(&str)) -> Resu
         let url = format!("{MODELS_URL}/{name}");
         let response = ureq::get(&url).call().map_err(|error| format!("{url}: {error}"))?;
         let mut data = Vec::new();
-        let read = response.into_reader().take(MAX_MODEL_SIZE + 1).read_to_end(&mut data);
+        let read = response.into_body().into_reader().take(MAX_MODEL_SIZE + 1).read_to_end(&mut data);
         read.map_err(|error| format!("{url}: {error}"))?;
         if data.len() as u64 > MAX_MODEL_SIZE || sha256(&data) != expected {
             return Err(format!("{url}: this is not the model that the program was tested with, so it was not saved"));
