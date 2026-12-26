@@ -1,0 +1,183 @@
+//! Finds the images in a directory whose text contains given keywords.
+
+mod images;
+mod keywords;
+mod ocr;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, ValueEnum};
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Ocr {
+    /// The built-in OCR if its models are there, otherwise Tesseract
+    Auto,
+    /// The OCR that is part of this program. Needs its models, see --download-models
+    BuiltIn,
+    /// The Tesseract program, which has to be installed
+    Tesseract,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "image_analyzer",
+    version,
+    about = "image_analyzer queries the images within a given directory path for the presence of specified keywords.",
+    after_help = "Images are found by what they hold, not by their extension.\n\
+                  The built-in OCR reads the Latin alphabet. For other writing, use --ocr tesseract."
+)]
+struct Arguments {
+    /// The directory path to scan [default: current directory]
+    #[arg(short, long, value_name = "DIRECTORY")]
+    directory: Option<PathBuf>,
+
+    /// The path to the keyword list file, with one term per line
+    #[arg(short, long, value_name = "FILE", default_value = "keywords.txt")]
+    file: PathBuf,
+
+    /// Print the text of the images in which a keyword was found
+    #[arg(short, long, overrides_with = "no_text")]
+    text: bool,
+
+    /// Do not print that text (the default)
+    #[arg(long, overrides_with = "text")]
+    no_text: bool,
+
+    /// How the text of an image is read
+    #[arg(long, value_enum, value_name = "ENGINE", default_value = "auto")]
+    ocr: Ocr,
+
+    /// The folder with the models of the built-in OCR [default: "models" beside the program]
+    #[arg(long, value_name = "DIRECTORY", env = "IMAGE_ANALYZER_MODELS")]
+    models: Option<PathBuf>,
+
+    /// Download the models of the built-in OCR, about 12 MB, into the models folder, and stop
+    #[arg(long)]
+    download_models: bool,
+
+    /// The Tesseract program, if it is not found by itself
+    #[arg(long, value_name = "PROGRAM")]
+    tesseract: Option<PathBuf>,
+}
+
+fn error(message: &str) {
+    eprintln!("[!] {message}");
+}
+
+/// Chooses how the text is read, or says what is missing
+fn engine(arguments: &Arguments, models: &Path) -> Result<ocr::Engine, String> {
+    let no_models = || {
+        format!(
+            "The models of the built-in OCR are not in {}.\n    Run the program once with --download-models to get them.",
+            models.display()
+        )
+    };
+    let no_tesseract = "The Tesseract program was not found. Install it, or name it with --tesseract.";
+    match arguments.ocr {
+        Ocr::BuiltIn if !ocr::models_present(models) => Err(no_models()),
+        Ocr::BuiltIn => ocr::built_in(models),
+        Ocr::Tesseract => ocr::tesseract(arguments.tesseract.as_deref()).ok_or_else(|| no_tesseract.into()),
+        Ocr::Auto if ocr::models_present(models) => ocr::built_in(models),
+        Ocr::Auto => ocr::tesseract(arguments.tesseract.as_deref())
+            .ok_or_else(|| format!("{}\n    Or use Tesseract: it was not found either.", no_models())),
+    }
+}
+
+fn run() -> u8 {
+    // Wrong options end with exit code 2, which is what clap does by itself
+    let arguments = Arguments::parse();
+    let models = arguments.models.clone().unwrap_or_else(ocr::default_models_directory);
+
+    if arguments.download_models {
+        return match ocr::download_models(&models, |step| eprintln!("[*] {step}")) {
+            Ok(()) => {
+                eprintln!("[*] The models are in {}", models.display());
+                0
+            }
+            Err(reason) => {
+                error(&format!("The models could not be downloaded: {reason}"));
+                1
+            }
+        };
+    }
+
+    let keywords = match keywords::read(&arguments.file) {
+        Ok(keywords) if keywords.is_empty() => {
+            error(&format!("The keyword file has no keywords: {}", arguments.file.display()));
+            return 2;
+        }
+        Ok(keywords) => keywords,
+        Err(reason) => {
+            error(&format!("The keyword file could not be read: {} ({reason})", arguments.file.display()));
+            return 2;
+        }
+    };
+    let directory = arguments.directory.clone().unwrap_or_else(|| PathBuf::from("."));
+    if !directory.is_dir() {
+        error(&format!("Not a directory: {}", directory.display()));
+        return 2;
+    }
+    let engine = match engine(&arguments, &models) {
+        Ok(engine) => engine,
+        Err(reason) => {
+            error(&reason);
+            return 1;
+        }
+    };
+
+    let found = images::find(&directory);
+    eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
+    let (mut with_match, mut failed) = (0, 0);
+    for path in &found {
+        let text = match images::open(path).and_then(|image| engine.text(&image)) {
+            Ok(text) => text,
+            Err(reason) => {
+                println!("[*] OCR Error on file: {} ({reason})", path.display());
+                failed += 1;
+                continue;
+            }
+        };
+        let matches = keywords::found(&keywords, &text);
+        with_match += usize::from(!matches.is_empty());
+        for keyword in matches {
+            println!("[+] Match found:\n keyword: {keyword}\n file: {}\n", path.display());
+            if arguments.text {
+                println!("********** START TEXT **********\n\n{}\n\n********** END TEXT **********\n\n", text.trim());
+            }
+        }
+    }
+    eprintln!("[*] Keywords found in {with_match} of {} images.", found.len());
+    if failed > 0 {
+        error(&format!("{failed} images could not be read."));
+        return 1;
+    }
+    0
+}
+
+fn main() -> ExitCode {
+    ExitCode::from(run())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_are_understood() {
+        let arguments = Arguments::try_parse_from(["image_analyzer"]).unwrap();
+        assert!(!arguments.text && arguments.ocr == Ocr::Auto && arguments.file == Path::new("keywords.txt"));
+        assert!(Arguments::try_parse_from(["image_analyzer", "-t"]).unwrap().text);
+        assert!(Arguments::try_parse_from(["image_analyzer", "--text", "--no-text"]).is_ok_and(|a| !a.text));
+        assert!(Arguments::try_parse_from(["image_analyzer", "--no-text", "--text"]).is_ok_and(|a| a.text));
+        let arguments =
+            Arguments::try_parse_from(["image_analyzer", "--ocr", "built-in", "-d", "x", "-f", "y"]).unwrap();
+        assert!(
+            arguments.ocr == Ocr::BuiltIn
+                && arguments.directory == Some("x".into())
+                && arguments.file == Path::new("y")
+        );
+        assert!(Arguments::try_parse_from(["image_analyzer", "--ocr", "other"]).is_err());
+        <Arguments as clap::CommandFactory>::command().debug_assert();
+    }
+}
