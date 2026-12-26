@@ -14,9 +14,10 @@ pub fn format(path: &Path) -> Option<ImageFormat> {
     image::guess_format(&start).ok().filter(ImageFormat::reading_enabled)
 }
 
-/// Returns the image files below the directory, in the order of their paths
-pub fn find(directory: &Path) -> Vec<PathBuf> {
-    fn walk(directory: &Path, found: &mut Vec<PathBuf>) {
+/// Returns the image files below the directory, in the order of their paths. The folder `without`, if it is
+/// below the directory, is left out.
+pub fn find(directory: &Path, without: Option<&Path>) -> Vec<PathBuf> {
+    fn walk(directory: &Path, without: Option<&Path>, found: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(directory) else {
             return;
         };
@@ -24,15 +25,19 @@ pub fn find(directory: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() {
-                walk(&path, found);
+                if without.is_none_or(|without| path.canonicalize().map_or(true, |path| path != without)) {
+                    walk(&path, without, found);
+                }
             } else if path.is_file() && format(&path).is_some() {
                 // Links to directories are not followed, so that a loop of them cannot keep this going
                 found.push(path);
             }
         }
     }
+    // Compared in the one form that every way of writing a path leads to
+    let without = without.and_then(|without| without.canonicalize().ok());
     let mut found = Vec::new();
-    walk(directory, &mut found);
+    walk(directory, without.as_deref(), &mut found);
     found.sort();
     found
 }
@@ -63,11 +68,16 @@ mod tests {
         std::fs::write(root.join("empty.jpg"), "").unwrap();
         std::fs::write(root.join("drawing.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
 
-        let found = find(root);
+        let found = find(root, None);
         assert_eq!(found, [root.join("a.txt"), root.join("b.png"), root.join("sub.folder").join("noextension")]);
         assert_eq!(format(&found[0]), Some(ImageFormat::Jpeg));
         assert_eq!(open(&found[0]).unwrap().width(), 4);
         assert!(open(&root.join("notes.png")).is_err());
-        assert!(find(&root.join("missing")).is_empty());
+        assert!(find(&root.join("missing"), None).is_empty());
+
+        // Without one folder, however it is written
+        assert_eq!(find(root, Some(&root.join("sub.folder").join("..").join("sub.folder"))).len(), 2);
+        assert_eq!(find(root, Some(&root.join("missing"))).len(), 3);
+        assert!(find(root, Some(root)).len() == 3, "the directory itself is not left out");
     }
 }
