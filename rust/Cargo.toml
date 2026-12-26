@@ -21,6 +21,7 @@ rten = "0.28"
 sha2 = "0.11"
 tempfile = "3"
 ureq = "3"
+kamadak-exif = "0.6.2"
 
 [profile.release]
 lto = true

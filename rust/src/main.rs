@@ -1,5 +1,6 @@
 //! Finds the images in a directory whose text contains given keywords.
 
+mod details;
 mod images;
 mod keywords;
 mod ocr;
@@ -51,6 +52,11 @@ struct Arguments {
     /// have misread it. A term can have one for every four of its characters
     #[arg(long, value_name = "NUMBER", default_value_t = 0, value_parser = clap::value_parser!(u8).range(..=5))]
     fuzzy: u8,
+
+    /// Also print what identifies each image with a match, its SHA-256, size and time of change, and
+    /// what its EXIF data says about when, with what camera and where it was taken
+    #[arg(long)]
+    details: bool,
 
     /// Print the text of the images in which a keyword was found
     #[arg(short, long, overrides_with = "no_text")]
@@ -252,7 +258,7 @@ fn run() -> u8 {
     };
     let found = images::find(&directory, arguments.copy_to.as_deref(), &filter);
     eprintln!("[*] {} images found. Their text is read with {}.", found.len(), engine.name());
-    let mut report = report::Report::new(arguments.format, arguments.text, arguments.fuzzy > 0);
+    let mut report = report::Report::new(arguments.format, arguments.text, arguments.fuzzy > 0, arguments.details);
     report.start();
     let (mut with_match, mut failed, mut copied, mut not_copied) = (0, 0, 0, 0);
     let jobs = match (arguments.jobs, &engine) {
@@ -282,8 +288,10 @@ fn run() -> u8 {
                 }
             }
         }
+        // Once for the image, whatever the number of its keywords
+        let details = if arguments.details && !matches.is_empty() { details::of(path) } else { Vec::new() };
         for keyword in matches {
-            report.found(path, &keyword, &text);
+            report.found(path, &keyword, &text, &details);
         }
     });
     report.finish(found.len());

@@ -91,6 +91,9 @@ Options:
                                - text: For reading, in the form that the Python script prints
                                - json: One JSON document, printed when all images are read
                                - csv:  One line for each match, after a line with the column names
+      --details                Also print what identifies each image with a match, its SHA-256,
+                               size and time of change, and what its EXIF data says about when,
+                               with what camera and where it was taken
   -t, --text                   Print the text of the images in which a keyword was found
       --no-text                Do not print that text (the default)
       --include <EXTENSIONS>   Read only files with these extensions, separated by commas, for
@@ -169,6 +172,18 @@ $ image_analyzer -d test_images
 
   In JSON, `errors` lists the images that could not be read, each with a `file` and a `reason`. With CSV, they are reported on the error output.
 - `--include`, `--exclude` and `--max-size` leave files out before anything of them is read, which saves time in large directories. Extensions are compared without regard to case, with or without their dot. What is left is still checked for being an image by what it holds. Note that `--include` also leaves out images with a misleading extension or none.
+- With `--details`, each match also has what identifies its image and what the image says about its origin, for use as evidence:
+
+  | Name | What it is |
+  |---|---|
+  | `sha256` | the SHA-256 of the file |
+  | `size` | the size of the file in bytes |
+  | `modified` | when the file was last changed, in UTC |
+  | `taken` | when the picture was taken, as the camera wrote it in its own time zone |
+  | `camera` | the maker and model of the camera |
+  | `place` | where the picture was taken, as latitude and longitude in degrees |
+
+  The last three come from the EXIF data of the image, which screenshots do not have and which whoever made the file could set to anything. In the text output, only the details that an image has are printed. In JSON and CSV, the others are empty.
 - With `--copy-to`, each image in which a keyword was found is also copied into the given folder, for example to hand the findings on. A copy has the path that the image has below the scanned directory, so two images with the same name stay apart. The folder can be below the scanned directory: a later run does not read the copies.
 - The exit code is 0, or 1 if an image could not be read or copied or no OCR is available, or 2 for wrong options, a keyword file that cannot be used or a directory that does not exist.
 
