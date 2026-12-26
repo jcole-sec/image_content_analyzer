@@ -46,7 +46,7 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 
 ## Install
 
-Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. The program is one file that needs nothing else: from version 0.2.0 on, the models of its built-in OCR are inside it. Up to version 0.3.0 the program was named `image_analyzer`, its script `image_analyzer.py` and its variable `IMAGE_ANALYZER_MODELS`.
+Download the package for your system from the [latest release](https://github.com/jcole-sec/ocrgrep/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. The program is one file that needs nothing else: from version 0.2.0 on, the models of its built-in OCR are inside it. Up to version 0.3.0 the program was named `image_analyzer`, its script `image_analyzer.py` and its variable `IMAGE_ANALYZER_MODELS`.
 
 Or build the program yourself, which needs [Rust](https://rustup.rs/) 1.94 or later:
 
