@@ -1,10 +1,10 @@
-# Image Content Analyzer
+# ocrgrep
 
 ## What?
 
-image_analyzer is a program that will query images within a given directory path for the presence of specified keywords.
+ocrgrep is a program that will query images within a given directory path for the presence of specified keywords.
 
-It is written in Rust and reads the text of the images itself, so no other program has to be installed. If [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed, it can use that too. The earlier [Python build](python/readme.md), `image_analyzer.py`, stays in this repository.
+It is written in Rust and reads the text of the images itself, so no other program has to be installed. If [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed, it can use that too. The earlier [Python build](python/readme.md), `ocrgrep.py`, stays in this repository.
 
 ## Why?
 
@@ -46,17 +46,17 @@ The images and their text stay on your computer. Nothing is sent anywhere.
 
 ## Install
 
-Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. The program is one file that needs nothing else: from version 0.2.0 on, the models of its built-in OCR are inside it.
+Download the package for your system from the [latest release](https://github.com/jcole-sec/image_content_analyzer/releases/latest) and unpack it. There are packages for Linux, Windows and macOS, and a `SHA256SUMS` file to check them with. The program is one file that needs nothing else: from version 0.2.0 on, the models of its built-in OCR are inside it. Up to version 0.3.0 the program was named `image_analyzer`, its script `image_analyzer.py` and its variable `IMAGE_ANALYZER_MODELS`.
 
 Or build the program yourself, which needs [Rust](https://rustup.rs/) 1.94 or later:
 
 ```
 cd rust
 cargo build --release
-target/release/image_analyzer --download-models
+target/release/ocrgrep --download-models
 ```
 
-The program file is then `target/release/image_analyzer` (`image_analyzer.exe` on Windows). `--download-models` downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
+The program file is then `target/release/ocrgrep` (`ocrgrep.exe` on Windows). `--download-models` downloads the two models of the built-in OCR, about 12 MB, into a `models` folder beside the program. They come from the server of the [ocrs](https://github.com/robertknight/ocrs) project, and a file that is not the tested version is not kept. To use the program elsewhere, copy it together with that folder.
 
 The models are the work of the ocrs project: Ocrs models (https://github.com/robertknight/ocrs-models), trained on the HierText dataset by Google Research. Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
@@ -75,9 +75,9 @@ Without the models, the program uses Tesseract if it is installed.
 ## Usage
 
 ```
-image_analyzer queries the images within a given directory path for the presence of specified keywords.
+ocrgrep queries the images within a given directory path for the presence of specified keywords.
 
-Usage: image_analyzer [OPTIONS]
+Usage: ocrgrep [OPTIONS]
 
 Options:
   -d, --directory <DIRECTORY>  The directory path to scan [default: current directory]
@@ -112,7 +112,7 @@ Options:
                                - tesseract: The Tesseract program, which has to be installed
       --models <DIRECTORY>     A folder with the models of the built-in OCR [default: "models"
                                beside the program if it has them, then the models inside the
-                               program] [env: IMAGE_ANALYZER_MODELS]
+                               program] [env: OCRGREP_MODELS]
       --download-models        Download the models of the built-in OCR, about 12 MB, into the models
                                folder, and stop
       --tesseract <PROGRAM>    The Tesseract program, if it is not found by itself
@@ -128,7 +128,7 @@ The built-in OCR reads the Latin alphabet. For other writing, use --ocr tesserac
 For example, with the images and the keyword file of this repository:
 
 ```
-$ image_analyzer -d test_images
+$ ocrgrep -d test_images
 [*] 5 images found. Their text is read with the built-in OCR.
 [+] Match found:
  keyword: spider
@@ -157,11 +157,11 @@ $ image_analyzer -d test_images
 - With `--format json` or `--format csv`, the matches are printed for other programs. Both hold the text of the image as well if `--text` is given.
 
   ```
-  $ image_analyzer -d test_images --format csv
+  $ ocrgrep -d test_images --format csv
   file,keyword
   test_images/IMG_8441.jpg,spider
   ...
-  $ image_analyzer -d test_images --format json
+  $ ocrgrep -d test_images --format json
   {
     "images": 5,
     "matches": [
@@ -209,7 +209,7 @@ Tesseract is looked for on the `PATH`, and on Windows also in `C:\Program Files\
 
 ## Python build
 
-`image_analyzer.py`, in the [python](python/readme.md) folder, is the script this tool started with. It needs Python, Tesseract and libmagic. Its readme says how to install and run it, and how it differs.
+`ocrgrep.py`, in the [python](python/readme.md) folder, is the script this tool started with. It needs Python, Tesseract and libmagic. Its readme says how to install and run it, and how it differs.
 
 ## Demonstration
 

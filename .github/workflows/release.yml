@@ -90,7 +90,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       TARGET: ${{ matrix.target }}
-      NAME: image_analyzer-v${{ needs.version.outputs.version }}-${{ matrix.name }}
+      NAME: ocrgrep-v${{ needs.version.outputs.version }}-${{ matrix.name }}
       CARGO_TERM_COLOR: always
     steps:
       - name: Checkout
@@ -125,7 +125,7 @@ jobs:
       - name: Read the test images with the models of a folder
         if: matrix.test
         working-directory: rust
-        run: IMAGE_ANALYZER_MODELS="$PWD/models" cargo test --locked --target "$TARGET" --features bundled-models --test cli -- --ignored built_in
+        run: OCRGREP_MODELS="$PWD/models" cargo test --locked --target "$TARGET" --features bundled-models --test cli -- --ignored built_in
 
       # On Windows without a need for the Visual C++ runtime, so that the one file is enough
       - name: Build
@@ -137,15 +137,15 @@ jobs:
       - name: Verify version
         if: matrix.test
         working-directory: rust
-        run: test "$("target/$TARGET/release/image_analyzer" --version | tr -d '\r')" = "image_analyzer $VERSION"
+        run: test "$("target/$TARGET/release/ocrgrep" --version | tr -d '\r')" = "ocrgrep $VERSION"
 
       # From a folder of its own, as it is when unpacked: without a models folder and without Tesseract
       - name: Verify that the program reads images by itself
         if: matrix.test
         run: |
           mkdir alone
-          cp "rust/target/$TARGET/release/image_analyzer${{ runner.os == 'Windows' && '.exe' || '' }}" alone/
-          alone/image_analyzer -d test_images --ocr built-in | tee found.txt
+          cp "rust/target/$TARGET/release/ocrgrep${{ runner.os == 'Windows' && '.exe' || '' }}" alone/
+          alone/ocrgrep -d test_images --ocr built-in | tee found.txt
           test "$(grep -c 'keyword: ' found.txt)" = 6
 
       - name: Package
@@ -153,10 +153,10 @@ jobs:
           mkdir dist "$NAME"
           cp readme.md keywords.txt MODELS-NOTICE.md "$NAME/"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp "rust/target/$TARGET/release/image_analyzer.exe" "$NAME/"
+            cp "rust/target/$TARGET/release/ocrgrep.exe" "$NAME/"
             7z a "dist/$NAME.zip" "$NAME" > /dev/null
           else
-            cp "rust/target/$TARGET/release/image_analyzer" "$NAME/"
+            cp "rust/target/$TARGET/release/ocrgrep" "$NAME/"
             tar -czf "dist/$NAME.tar.gz" "$NAME"
           fi
           cd dist
@@ -194,14 +194,14 @@ jobs:
 
       - name: Read the test images
         run: |
-          python python/image_analyzer.py -d test_images | tee found.txt
+          python python/ocrgrep.py -d test_images | tee found.txt
           grep -q 'keyword: spider' found.txt
 
       - name: Package
         run: |
           mkdir dist
-          cp python/image_analyzer.py python/requirements.txt dist/
-          cd dist && sha256sum image_analyzer.py requirements.txt | tee python.sums
+          cp python/ocrgrep.py python/requirements.txt dist/
+          cd dist && sha256sum ocrgrep.py requirements.txt | tee python.sums
 
       - name: Upload package
         uses: actions/upload-artifact@v7
@@ -249,7 +249,7 @@ jobs:
           git config user.name "$AUTHOR"
           git config user.email "$AUTHOR_ID+$AUTHOR@users.noreply.github.com"
           python3 .github/scripts/set_version.py "$VERSION"
-          cmp python/image_analyzer.py dist/image_analyzer.py # what is published is what was tested
+          cmp python/ocrgrep.py dist/ocrgrep.py # what is published is what was tested
           git add rust/Cargo.toml rust/Cargo.lock
           git diff --cached --quiet || git commit -m "Release v$VERSION"
           git rev-parse --quiet --verify "refs/tags/v$VERSION" > /dev/null || git tag "v$VERSION"

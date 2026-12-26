@@ -50,9 +50,9 @@ def perform_ocr(image):
 def __main__():
 
     parser = argparse.ArgumentParser(
-        description='image_analyzer.py is a script which will query images within a given directory path for the presence of specified keywords.',
+        description='ocrgrep.py is a script which will query images within a given directory path for the presence of specified keywords.',
         formatter_class=RawTextHelpFormatter,
-        epilog='Thanks for trying image_analyzer!\n ',
+        epilog='Thanks for trying ocrgrep!\n ',
     )
 
     parser.add_argument('-d', '--directory', help='The directory path to scan.\nDefault value: [current directory]', type=str, default=os.getcwd())
